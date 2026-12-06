@@ -1,21 +1,14 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 
-// In development the UI runs on :5173 and proxies the API to the Python backend.
-// The backend rejects cross-origin API calls, so the proxy drops the Origin header.
-const backend = 'http://127.0.0.1:8000';
+const clangVersion = JSON.parse(readFileSync('node_modules/@yowasp/clang/package.json', 'utf8')).version;
 
 export default defineConfig({
   plugins: [react()],
-  server: {
-    port: 5173,
-    proxy: {
-      '/api': {
-        target: backend,
-        changeOrigin: true,
-        configure: (proxy) => proxy.on('proxyReq', (req) => req.removeHeader('origin')),
-      },
-    },
-  },
+  define: { __CLANG_VERSION__: JSON.stringify(clangVersion) },
+  worker: { format: 'es' },
+  server: { port: 5173 },
   build: { chunkSizeWarningLimit: 8000 },
+  test: { environment: 'node', include: ['src/**/*.test.ts'] },
 });
