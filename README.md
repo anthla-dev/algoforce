@@ -1,10 +1,14 @@
 # CF IDE
 
-A local, single-user IDE for Codeforces-style problems. Write code in the browser, keep input and expected-output cases beside it, and press Run. Each case gets a verdict (AC, WA, TLE, MLE, RE, OLE, CE), CPU time, peak memory, and a diff around the first mismatch.
+A single-user IDE for Codeforces-style problems. Write C++ in the browser, keep input and expected-output cases beside it, and press Run. Each case gets a verdict (AC, WA, TLE, MLE, RE, OLE, CE), run time, memory, and a diff around the first mismatch.
 
-- **Backend:** Python (FastAPI). It compiles once, runs every case under resource limits, and streams results over Server-Sent Events.
+**The app now runs entirely in your browser** and can be hosted for free on Cloudflare Pages: problems are stored in IndexedDB, and C++ is compiled with Clang running as WebAssembly. See [Hosted, in-browser mode](#hosted-in-browser-mode-free-no-card) below.
+
+The sections from "Run it" to "Layout" describe the original local app (Python backend, Docker). The frontend no longer calls it; it's kept as the planned native GCC fallback.
+
+- **Backend (local app):** Python (FastAPI). It compiles once, runs every case under resource limits, and streams results over Server-Sent Events.
 - **Frontend:** React and Monaco (the VS Code editor), bundled locally with no CDN.
-- **Storage:** SQLite, holding problems, cases, code and templates.
+- **Storage:** IndexedDB in the hosted app; SQLite in the local app.
 
 ## Run it
 
@@ -49,7 +53,7 @@ Run the backend as above, then `cd frontend && npm run dev` and open http://loca
 - **G++20 debug: ASan + UBSan** builds with sanitizers and `_GLIBCXX_DEBUG`. Out-of-bounds access, signed overflow and similar bugs come back as RE with the line marked in the editor. Times and memory in this mode aren't representative.
 - **Save as template** stores the editor's code as the starting code for that language.
 
-### Importing problems with Competitive Companion
+### Importing problems with Competitive Companion (local app only)
 
 Install the [Competitive Companion](https://github.com/jmerle/competitive-companion) browser extension. On a Codeforces problem page, click its green plus icon. The problem's name, limits and sample tests show up here, and the problem opens automatically. Importing a problem you already have replaces its tests and limits but keeps your code.
 
@@ -126,3 +130,34 @@ frontend/src/
   App.tsx         state, runs, autosave, layout
   components/     CodeEditor (Monaco), VerdictStrip, CaseCard, DiffView
 ```
+
+## Hosted, in-browser mode (free, no card)
+
+The frontend no longer calls the Python backend. Problems are stored in IndexedDB and C++ is compiled
+with Clang running as WebAssembly (`@yowasp/clang`) and run in a fresh Web Worker per case.
+
+```bash
+cd frontend
+npm install
+npm run dev        # copies the toolchain into public/clang/ on first run (~30 s), then starts Vite
+npm test           # checker/diff tests, ported from backend/tests/test_checkers.py
+npm run deploy     # build + `wrangler pages deploy dist` (Cloudflare Pages, free plan)
+```
+
+- `scripts/prepare-clang.mjs` stores the 74 MB compiler as gzip (`*.bin`, 21.6 MiB) because Cloudflare Pages
+  rejects any file over 25 MiB *uncompressed*; the compile worker gunzips it in the browser. `npm run deploy`
+  fetches Wrangler with `npx`, so it doesn't need to be installed.
+- Compiling uses `-flto=thin`. Without LTO, large global arrays made builds crawl (a 38 MiB array took 37 s,
+  95 MiB over 200 s), because Clang writes zero-filled globals into the object file byte by byte. Full `-flto`
+  fixes that too but lowered the deepest recursion that fits in the browser's stack by about a quarter.
+- Verdicts: TLE is wall time against limit × `time_allowance` (setting, default 2), timed from when the program
+  starts. Memory excludes the reserved stack. Global arrays larger than the memory limit give MLE. Deep recursion
+  shows as RE with signal `STACK` ("browser stack limit").
+- Program output is fully buffered, as it would be when a judge writes stdout to a file, and it is compared in
+  the run worker so large outputs don't freeze the page.
+- Limits of the browser runner: no `try`/`catch`, no `<ext/pb_ds>`, 32-bit `long`/`size_t`, writing through a
+  null pointer doesn't crash, C++ only.
+- Known issue: overflowing the 16 MB program stack (for example 256 recursive calls that each hold a 64 KB local
+  array) crashed the whole tab in headless Chromium 158, where Node's V8 raises a clean out-of-bounds error. Not
+  yet checked in desktop Chrome.
+- The Python backend and Docker image are untouched; they become the GCC fallback in Phase 3.

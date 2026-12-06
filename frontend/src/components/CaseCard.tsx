@@ -38,8 +38,8 @@ export const CaseCard = forwardRef<HTMLElement, Props>(function CaseCard(
         )}
         {result?.time_ms !== undefined && (
           <span className="metrics">
-            <span title={`CPU time. Wall clock: ${result.wall_ms} ms`}>{formatTime(result.time_ms)}</span>
-            <span title="Peak resident memory">{formatMemory(result.memory_kb)}</span>
+            <span title="Wall-clock run time in your browser">{formatTime(result.time_ms)}</span>
+            <span title="Peak program memory, not counting the reserved stack">{formatMemory(result.memory_kb)}</span>
           </span>
         )}
         <span className="case-actions">
