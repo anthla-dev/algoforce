@@ -37,6 +37,22 @@ const RUNS = new Map<string, Run>();
 // ------------------------------------------------------------------ compiling
 
 let compiler: Worker | null = null;
+// Compiled toolchain modules and unpacked resources reported by the first compile worker. A worker
+// created later (after a cancel, timeout or crash) gets them, instead of unpacking and compiling
+// the 74 MB compiler again.
+const toolchain = { modules: new Map<string, WebAssembly.Module>(), resources: null as ArrayBuffer | null };
+
+function newCompiler(): Worker {
+  const w = new Worker(new URL('./compile.worker.ts', import.meta.url), { type: 'module' });
+  w.addEventListener('message', (e: MessageEvent) => {
+    if (e.data?.type === 'module') toolchain.modules.set(e.data.url, e.data.module);
+    else if (e.data?.type === 'resources') toolchain.resources = e.data.bytes;
+  });
+  if (toolchain.modules.size) {
+    w.postMessage({ type: 'init', modules: [...toolchain.modules], resources: toolchain.resources?.slice(0) ?? null });
+  }
+  return w;
+}
 let msgId = 0;
 const wasmCache = new Map<string, Uint8Array>();
 type Compiled = { ok: boolean; wasm?: Uint8Array; log: string; ms: number; reason?: string | null; cached?: boolean };
@@ -50,7 +66,7 @@ async function compile(run: Run, source: string, memoryMb: number): Promise<Comp
   const key = await sha256(`${__CLANG_VERSION__}\0${memoryMb}\0${source}`);
   const hit = wasmCache.get(key);
   if (hit) return { ok: true, wasm: hit, log: '', ms: 0, cached: true };
-  const w = (compiler ??= new Worker(new URL('./compile.worker.ts', import.meta.url), { type: 'module' }));
+  const w = (compiler ??= newCompiler());
   const id = ++msgId;
   const res = await new Promise<Compiled>((resolve) => {
     let timer: ReturnType<typeof setTimeout> | undefined;

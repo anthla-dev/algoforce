@@ -92,7 +92,13 @@ export const CaseCard = forwardRef<HTMLElement, Props>(function CaseCard(
               </summary>
               <pre className="output">{result.stdout || <em className="none">nothing printed</em>}</pre>
               {result.verdict === 'RAN' && (
-                <button type="button" className="ghost" onClick={onUseOutput}>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={onUseOutput}
+                  disabled={result.stdout_truncated}
+                  title={result.stdout_truncated ? 'Only the first 64 KB of this output was kept, so it can’t be copied whole' : undefined}
+                >
                   Use as expected output
                 </button>
               )}

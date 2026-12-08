@@ -289,3 +289,4 @@ pre.output.stderr { color: #e9b9a0; white-space: pre-wrap; }
   .divider { display: none; }
   .io { grid-template-columns: 1fr; }
 }
+button.ghost:disabled { opacity: 0.5; cursor: not-allowed; }

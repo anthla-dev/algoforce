@@ -140,7 +140,8 @@ with Clang running as WebAssembly (`@yowasp/clang`) and run in a fresh Web Worke
 cd frontend
 npm install
 npm run dev        # copies the toolchain into public/clang/ on first run (~30 s), then starts Vite
-npm test           # checker/diff tests, ported from backend/tests/test_checkers.py
+npm test           # checker/diff tests (ported from backend/tests/test_checkers.py) + stack-check tests
+                   # that compile real programs with the Node build of Clang (~15 s)
 npm run deploy     # build + `wrangler pages deploy dist` (Cloudflare Pages, free plan)
 ```
 
@@ -151,13 +152,20 @@ npm run deploy     # build + `wrangler pages deploy dist` (Cloudflare Pages, fre
   95 MiB over 200 s), because Clang writes zero-filled globals into the object file byte by byte. Full `-flto`
   fixes that too but lowered the deepest recursion that fits in the browser's stack by about a quarter.
 - Verdicts: TLE is wall time against limit × `time_allowance` (setting, default 2), timed from when the program
-  starts. Memory excludes the reserved stack. Global arrays larger than the memory limit give MLE. Deep recursion
-  shows as RE with signal `STACK` ("browser stack limit").
+  starts. Memory excludes the reserved stack. Global arrays larger than the memory limit give MLE.
+- Stack: programs get a stack of a quarter of the memory limit, capped at 64 MB (64 MB at the default 256 MB).
+  wasm-ld places the stack below the globals, so an overflow would wrap the stack pointer past address 0 and
+  write into the top of the 4 GiB address space, which crashed the whole tab in Chromium.
+  `src/judge/stackcheck.ts` rewrites the compiled module so that every write to the stack pointer is followed by
+  a sign check; on overflow the program stops with RE "stack overflow" instead.
+- Recursion depth: where the browser supports JSPI (`WebAssembly.promising`), `_start` runs on its own stack,
+  which raised simple recursion in Chromium from about 7,000 calls to about 13,000 (14,000 fails). Elsewhere the
+  program runs on the worker's own stack. Running out of that stack shows as RE "browser stack limit".
+- Stopping a run kills the compile worker; the compiled toolchain modules and unpacked headers are handed to the
+  next worker, so a recompile after Stop no longer downloads or recompiles Clang.
 - Program output is fully buffered, as it would be when a judge writes stdout to a file, and it is compared in
-  the run worker so large outputs don't freeze the page.
+  the run worker so large outputs don't freeze the page. Only the first 64 KB of output is kept for display, so
+  **Use as expected output** is disabled when the output was longer than that.
 - Limits of the browser runner: no `try`/`catch`, no `<ext/pb_ds>`, 32-bit `long`/`size_t`, writing through a
   null pointer doesn't crash, C++ only.
-- Known issue: overflowing the 16 MB program stack (for example 256 recursive calls that each hold a 64 KB local
-  array) crashed the whole tab in headless Chromium 158, where Node's V8 raises a clean out-of-bounds error. Not
-  yet checked in desktop Chrome.
 - The Python backend and Docker image are untouched; they become the GCC fallback in Phase 3.
