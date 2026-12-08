@@ -22,7 +22,7 @@ const CPP: Language = {
   id: 'cpp20', name: 'C++20 (Clang, in your browser)', monaco: 'cpp', version: 'Clang 22 / WebAssembly',
   compile: 'clang++ -std=c++20 -O2 -flto=thin -DONLINE_JUDGE -fno-exceptions', run: 'WebAssembly in a Web Worker', debug: false,
   notes: 'Runs in your browser: no try/catch (exceptions are off), no <ext/pb_ds>, long and size_t are 32-bit, '
-    + 'writing through a null pointer does not crash, and recursion about 10,000 frames deep fails. '
+    + 'writing through a null pointer does not crash, the stack is 64 MB, and in Chrome simple recursion fails past about 13,000 calls. '
     + 'Times are wall-clock and about 2× slower than native.',
   template: TEMPLATE,
 };

@@ -1,7 +1,8 @@
 // Compiles C++ with Clang running as WebAssembly. The toolchain is served as pre-gzipped files
 // (see scripts/prepare-clang.mjs); the package's own fetch calls are redirected to them.
+import { clangArgs } from './flags';
 import { STDCXX_H } from './header';
-import { maxMemoryBytes, stackMb } from './limits';
+import { addStackCheck } from './stackcheck';
 
 declare const __CLANG_VERSION__: string;
 type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<string, Uint8Array>>;
@@ -11,7 +12,7 @@ const base = new URL(`${import.meta.env.BASE_URL}clang/${__CLANG_VERSION__}/`, s
 const realFetch = globalThis.fetch.bind(globalThis);
 // Serves the .bin copy gunzipped. The first bytes are checked, so it also works if a server or CDN
 // already removed the gzip layer.
-async function gunzipped(res: Response, type: string): Promise<Response> {
+async function gunzipped(res: Response, headers: Record<string, string>): Promise<Response> {
   const reader = res.body!.getReader();
   const first = await reader.read();
   const gz = !first.done && first.value[0] === 0x1f && first.value[1] === 0x8b;
@@ -20,28 +21,64 @@ async function gunzipped(res: Response, type: string): Promise<Response> {
     async pull(c) { const r = await reader.read(); if (r.done) c.close(); else c.enqueue(r.value); },
     cancel: (why) => reader.cancel(why),
   });
-  return new Response(gz ? (raw.pipeThrough(new DecompressionStream('gzip') as never) as ReadableStream) : raw, { headers: { 'content-type': type } });
+  return new Response(gz ? (raw.pipeThrough(new DecompressionStream('gzip') as never) as ReadableStream) : raw, { headers });
 }
+
+// A restarted compile worker (after a cancel, a timeout or a crash) would otherwise unpack and
+// compile the 74 MB compiler again, about 1.5 s. The page keeps the compiled WebAssembly.Modules
+// and the unpacked resources from the first worker and hands them to each new one.
+const modules = new Map<string, WebAssembly.Module>();
+let resources: ArrayBuffer | null = null;
+// The toolchain re-wraps every response in a new Response (to report download progress) but
+// copies its headers, so responses are tagged with a header rather than by object identity.
+const TAG = 'x-cfide-url';
+const wasmHeaders = (url: string) => ({ 'content-type': 'application/wasm', [TAG]: url });
+const tarHeaders = { 'content-type': 'application/x-tar' };
 
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : String(input);
   if (!url.startsWith(base) || url.endsWith('.js')) return realFetch(input, init);
+  // compileStreaming below returns the cached module for this placeholder.
+  if (modules.has(url)) return new Response(new Uint8Array(0), { headers: wasmHeaders(url) });
+  if (url.endsWith('.tar') && resources) return new Response(resources.slice(0), { headers: tarHeaders });
   const res = await realFetch(`${url}.bin`, init);
   if (!res.ok || !res.body) throw new Error(`could not download ${url}.bin (HTTP ${res.status})`);
-  return gunzipped(res, url.endsWith('.wasm') ? 'application/wasm' : 'application/x-tar');
+  if (url.endsWith('.tar')) {
+    const bytes = await (await gunzipped(res, tarHeaders)).arrayBuffer();
+    resources = bytes;
+    post({ type: 'resources', bytes: bytes.slice(0) });
+    return new Response(bytes.slice(0), { headers: tarHeaders });
+  }
+  return gunzipped(res, wasmHeaders(url));
+};
+
+const realCompileStreaming = WebAssembly.compileStreaming.bind(WebAssembly);
+WebAssembly.compileStreaming = async (source: Response | PromiseLike<Response>) => {
+  const res = await source;
+  const url = res.headers.get(TAG);
+  const cached = url ? modules.get(url) : undefined;
+  if (cached) return cached;
+  const module = await realCompileStreaming(res);
+  if (url) {
+    modules.set(url, module);
+    post({ type: 'module', url, module });
+  }
+  return module;
 };
 
 let clang: Promise<{ runClang: RunClang }> | null = null;
 // A failed load is not cached, so the next compile retries the download.
 const load = () => (clang ??= import(/* @vite-ignore */ `${base}bundle.js`).catch((err) => { clang = null; throw err; }));
 
-// -flto=thin matters for large global arrays: without LTO, Clang writes zero-filled globals into
-// the object file byte by byte (a 38 MiB array took 37 s to build, 95 MiB over 200 s); with it a
-// 191 MiB array builds in about the same 5 s as a small program. Thin rather than full LTO:
-// full LTO cut the deepest recursion that fits in the browser's stack by about a quarter.
-const FLAGS = ['-std=c++20', '-O2', '-flto=thin', '-Wall', '-Wextra', '-DONLINE_JUDGE', '-fno-exceptions', '-I.', '-lc-printscan-long-double'];
+type Init = { type: 'init'; modules: [string, WebAssembly.Module][]; resources: ArrayBuffer | null };
+type Job = { id: number; source: string; memoryMb: number };
 
-self.onmessage = async (e: MessageEvent<{ id: number; source: string; memoryMb: number }>) => {
+self.onmessage = async (e: MessageEvent<Init | Job>) => {
+  if ('type' in e.data) {
+    for (const [url, module] of e.data.modules) modules.set(url, module);
+    resources = e.data.resources;
+    return;
+  }
   const { id, source, memoryMb } = e.data;
   const t0 = performance.now();
   const dec = new TextDecoder();
@@ -50,12 +87,11 @@ self.onmessage = async (e: MessageEvent<{ id: number; source: string; memoryMb: 
   try {
     const { runClang } = await load();
     post({ id, phase: 'compiling' }); // toolchain is ready; the page's compile timeout starts now
-    const out = await runClang(
-      ['clang++', 'main.cpp', '-o', 'main.wasm', ...FLAGS,
-        `-Wl,-z,stack-size=${stackMb(memoryMb) * 1048576}`, `-Wl,--max-memory=${maxMemoryBytes(memoryMb)}`],
-      { 'main.cpp': source, bits: { 'stdc++.h': STDCXX_H } }, { stdout: sink, stderr: sink });
-    const wasm = out['main.wasm'];
-    post({ id, ok: true, wasm, log, ms: Math.round(performance.now() - t0) }, [wasm.buffer]);
+    const out = await runClang(clangArgs(memoryMb), { 'main.cpp': source, bits: { 'stdc++.h': STDCXX_H } }, { stdout: sink, stderr: sink });
+    // Make stack overflow a clean trap (see stackcheck.ts); keep the plain binary if that fails.
+    const checked = addStackCheck(out['main.wasm']);
+    const wasm = checked ?? out['main.wasm'];
+    post({ id, ok: true, wasm, stackCheck: checked !== null, log, ms: Math.round(performance.now() - t0) }, [wasm.buffer]);
   } catch (err) {
     const isExit = typeof (err as { code?: unknown })?.code === 'number';
     post({ id, ok: false, log, ms: Math.round(performance.now() - t0), reason: isExit ? null : String((err as Error)?.message ?? err) });

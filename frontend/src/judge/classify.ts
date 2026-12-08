@@ -1,9 +1,10 @@
 // Maps what a browser run observed to a verdict (counterpart of classify() in backend/app/judge.py).
 import type { Verdict } from '../types';
+import { stackMb } from './limits';
 
 export interface RawRun {
   exit: number;
-  trap: string | null;      // OLE | STACK | SIGSEGV | SIGFPE | SIGABRT | ERROR:<message>
+  trap: string | null;      // OLE | STACK | STACK_OVERFLOW | SIGSEGV | SIGFPE | SIGABRT | ERROR:<message>
   wallMs: number;
   memoryKb: number;         // final WebAssembly memory size, includes the reserved stack
   timedOut: boolean;
@@ -33,6 +34,8 @@ export function classify(r: RawRun, tlMs: number, mlMb: number, allowance: numbe
   if (crashed && oom) return ['MLE', `${oom} (allocation failed at the memory limit)`, null];
   if (r.trap === 'SIGABRT' && r.memoryKb >= 0.95 * mlKb)
     return ['MLE', `aborted at ${(r.memoryKb / 1024).toFixed(1)} MB, within 5% of the ${mlMb} MB limit (likely an allocation failure)`, null];
+  if (r.trap === 'STACK_OVERFLOW')
+    return ['RE', `stack overflow: the program needed more than its ${stackMb(mlMb)} MB stack; move large arrays out of recursive functions or make them global`, 'STACK'];
   if (r.trap === 'STACK')
     return ['RE', 'browser stack limit: recursion is too deep for the browser (native GCC allows far deeper); try an iterative version', 'STACK'];
   if (r.trap) {
