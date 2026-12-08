@@ -5,10 +5,11 @@
 // Messages to the page: {type:'started'} just before the program runs (the page starts the
 // time-limit timer then), {type:'finished'} as soon as it stops (the page stops the timer), and
 // {type:'result', ...} once the output has been compared.
-import { ConsoleStdout, File, OpenFile, WASI, wasi } from '@bjorn3/browser_wasi_shim';
+import { ConsoleStdout, File, OpenFile, WASI, WASIProcExit, wasi } from '@bjorn3/browser_wasi_shim';
 import type { Checker } from '../types';
 import { check, type CheckResult } from './checkers';
 import { diffWindow } from './diff';
+import { OVERFLOW_FLAG } from './stackcheck';
 
 class OutputLimit extends Error {}
 const KEEP_STDERR = 256 * 1024;
@@ -37,8 +38,26 @@ function join(chunks: Uint8Array[], total: number): Uint8Array {
   return out;
 }
 
-function trapKind(err: unknown): string {
+// JSPI runs the program on its own stack segment. In Chromium 158 that roughly doubled the deepest
+// recursion that fits: a DFS went from about 7,000 to about 12,000 frames.
+type Promising = (f: () => void) => () => Promise<void>;
+const promising = (WebAssembly as unknown as { promising?: Promising }).promising;
+
+async function runProgram(runtime: WASI, instance: WebAssembly.Instance): Promise<number> {
+  if (!promising) return runtime.start(instance as never);
+  (runtime as unknown as { inst: WebAssembly.Instance }).inst = instance;
+  try {
+    await promising(instance.exports._start as () => void)();
+    return 0;
+  } catch (e) {
+    if (e instanceof WASIProcExit) return e.code;
+    throw e;
+  }
+}
+
+function trapKind(err: unknown, overflowed: boolean): string {
   if (err instanceof OutputLimit) return 'OLE';
+  if (overflowed) return 'STACK_OVERFLOW';
   const msg = String((err as Error)?.message ?? err);
   if (/call stack|too much recursion/i.test(msg)) return 'STACK';
   if (/out of bounds|memory access/i.test(msg)) return 'SIGSEGV';
@@ -63,6 +82,7 @@ self.onmessage = async (e: MessageEvent<Job>) => {
   const out: Uint8Array[] = [], err: Uint8Array[] = [];
   let outBytes = 0, stored = 0, errBytes = 0, exit = 0, trap: string | null = null, wallMs = 0;
   let memory: WebAssembly.Memory | null = null;
+  let instance: WebAssembly.Instance | null = null;
   const stdout = new FileStdout((b) => {
     outBytes += b.length;
     if (outBytes > outputLimit) throw new OutputLimit();
@@ -73,13 +93,14 @@ self.onmessage = async (e: MessageEvent<Job>) => {
   try {
     const runtime = new WASI(['main'], [], [new OpenFile(new File(input)), stdout, stderr]);
     const module = await WebAssembly.compile(wasm as BufferSource);
-    const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: runtime.wasiImport as never });
+    instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: runtime.wasiImport as never });
     memory = instance.exports.memory as WebAssembly.Memory;
     post({ type: 'started' });
     const t0 = performance.now();
-    try { exit = runtime.start(instance as never); } finally { wallMs = Math.round(performance.now() - t0); }
+    try { exit = await runProgram(runtime, instance); } finally { wallMs = Math.round(performance.now() - t0); }
   } catch (e2) {
-    trap = trapKind(e2);
+    const flag = instance?.exports[OVERFLOW_FLAG] as WebAssembly.Global | undefined;
+    trap = trapKind(e2, flag?.value === 1);
   }
   post({ type: 'finished' });
 
