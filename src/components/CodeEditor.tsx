@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import type { Diagnostic } from '../types';
+import type { EditorPrefs } from './SettingsDialog';
 
 interface Props {
   path: string;
@@ -12,9 +13,10 @@ interface Props {
   onRun: (mode: 'all' | 'failing') => void;
   onSave: () => void;
   revealLine: { line: number; nonce: number } | null;
+  prefs: EditorPrefs;
 }
 
-export function CodeEditor({ path, language, value, markers, onChange, onRun, onSave, revealLine }: Props) {
+export function CodeEditor({ path, language, value, markers, onChange, onRun, onSave, revealLine, prefs }: Props) {
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
   const handlers = useRef({ onRun, onSave });
@@ -57,6 +59,32 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
     editor.focus();
   }, [revealLine]);
 
+  const options = useMemo<Monaco.editor.IStandaloneEditorConstructionOptions>(() => {
+    const suggest = prefs.autocomplete;
+    const closing = prefs.autoClose ? 'languageDefined' : 'never';
+    return {
+      fontFamily: "'JetBrains Mono Variable', ui-monospace, monospace",
+      fontSize: prefs.fontSize,
+      lineHeight: Math.round(prefs.fontSize * 1.5),
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      automaticLayout: true,
+      tabSize: 4,
+      padding: { top: 12, bottom: 12 },
+      renderLineHighlight: 'line',
+      smoothScrolling: true,
+      fixedOverflowWidgets: true,
+      quickSuggestions: suggest ? { other: 'on', comments: 'off', strings: 'off' } : false,
+      suggestOnTriggerCharacters: suggest,
+      wordBasedSuggestions: suggest ? 'matchingDocuments' : 'off',
+      snippetSuggestions: suggest ? 'inline' : 'none',
+      parameterHints: { enabled: suggest },
+      inlineSuggest: { enabled: suggest },
+      autoClosingBrackets: closing,
+      autoClosingQuotes: closing,
+    };
+  }, [prefs.autocomplete, prefs.autoClose, prefs.fontSize]);
+
   return (
     <Editor
       path={path}
@@ -65,19 +93,7 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
       theme="cfide-ink"
       onMount={onMount}
       onChange={(v) => onChange(v ?? '')}
-      options={{
-        fontFamily: "'JetBrains Mono Variable', ui-monospace, monospace",
-        fontSize: 14,
-        lineHeight: 21,
-        minimap: { enabled: false },
-        scrollBeyondLastLine: false,
-        automaticLayout: true,
-        tabSize: 4,
-        padding: { top: 12, bottom: 12 },
-        renderLineHighlight: 'line',
-        smoothScrolling: true,
-        fixedOverflowWidgets: true,
-      }}
+      options={options}
     />
   );
 }

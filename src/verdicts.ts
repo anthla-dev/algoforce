@@ -1,16 +1,16 @@
 import type { Verdict } from './types';
 
-export const VERDICTS: Record<Verdict, { label: string; short: string }> = {
-  AC: { label: 'Accepted', short: 'AC' },
-  WA: { label: 'Wrong answer', short: 'WA' },
-  TLE: { label: 'Time limit exceeded', short: 'TLE' },
-  MLE: { label: 'Memory limit exceeded', short: 'MLE' },
-  OLE: { label: 'Output limit exceeded', short: 'OLE' },
-  RE: { label: 'Runtime error', short: 'RE' },
-  CE: { label: 'Compilation error', short: 'CE' },
-  RAN: { label: 'Ran without a check', short: 'Ran' },
-  IE: { label: 'Judge error', short: 'IE' },
-  SKIP: { label: 'Stopped', short: 'Stop' },
+export const VERDICTS: Record<Verdict, { label: string }> = {
+  AC: { label: 'Accepted' },
+  WA: { label: 'Wrong answer' },
+  TLE: { label: 'Time limit exceeded' },
+  MLE: { label: 'Memory limit exceeded' },
+  OLE: { label: 'Output limit exceeded' },
+  RE: { label: 'Runtime error' },
+  CE: { label: 'Compilation error' },
+  RAN: { label: 'Ran without a check' },
+  IE: { label: 'Judge error' },
+  SKIP: { label: 'Stopped' },
 };
 
 export const tone = (v: Verdict) => v.toLowerCase();

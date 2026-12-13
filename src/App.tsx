@@ -2,22 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, streamRun } from './api';
 import { CaseCard } from './components/CaseCard';
 import { CodeEditor } from './components/CodeEditor';
+import { SettingsDialog, type EditorPrefs } from './components/SettingsDialog';
 import { VerdictStrip } from './components/VerdictStrip';
 import type {
-  CaseState, Checker, CompileEvent, Diagnostic, DoneEvent, Language, Problem, ProblemSummary, RunEvent,
+  CaseState, CompileEvent, Diagnostic, DoneEvent, Language, Problem, ProblemSummary, RunEvent,
   RunPhase, TestCase,
 } from './types';
 import { modKey } from './verdicts';
 
 type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
-
-const CHECKERS: { id: Checker; label: string }[] = [
-  { id: 'tokens', label: 'Tokens (whitespace ignored)' },
-  { id: 'tokens_ci', label: 'Tokens, ignore case' },
-  { id: 'float', label: 'Numbers with tolerance' },
-  { id: 'lines', label: 'Lines, ignore trailing spaces' },
-  { id: 'exact', label: 'Exact' },
-];
 
 const newCaseId = () => Math.random().toString(36).slice(2, 14);
 
@@ -42,7 +35,7 @@ export default function App() {
   const [runError, setRunError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>('saved');
-  const [notice, setNotice] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [split, setSplit] = useState(readSplit);
   const [reveal, setReveal] = useState<{ line: number; nonce: number } | null>(null);
 
@@ -129,12 +122,6 @@ export default function App() {
       else await createProblem();
     })().catch((e) => setLoadError(String(e?.message ?? e)));
   }, []);
-
-  useEffect(() => {
-    if (!notice) return;
-    const t = setTimeout(() => setNotice(null), 4000);
-    return () => clearTimeout(t);
-  }, [notice]);
 
   const handleEvent = useCallback((runId: string, ev: RunEvent) => {
     if (activeRun.current?.id !== runId) return;
@@ -267,24 +254,19 @@ export default function App() {
     if (s?.status === 'done' && s.result.stdout !== undefined) updateCase(id, { expected: s.result.stdout });
   };
 
-  const templateFor = (lang: Language) => {
-    const custom = settings[`template:${lang.id}`];
-    return typeof custom === 'string' ? custom : lang.template;
-  };
+  const prefs = useMemo<EditorPrefs>(() => ({
+    autocomplete: settings.editor_autocomplete !== false,
+    autoClose: settings.editor_auto_close !== false,
+    fontSize: typeof settings.editor_font_size === 'number' ? settings.editor_font_size : 14,
+  }), [settings.editor_autocomplete, settings.editor_auto_close, settings.editor_font_size]);
 
-  const changeLanguage = (id: string) => {
-    const next = languages.find((l) => l.id === id);
-    if (!next || !problem) return;
-    const prev = language;
-    const untouched = !problem.source.trim() || (prev !== null && problem.source === templateFor(prev));
-    update({ language: id, ...(untouched ? { source: templateFor(next) } : {}) });
-    api.putSettings({ default_language: id }).then(setSettings).catch(() => {});
-  };
-
-  const saveTemplate = async () => {
-    if (!problem || !language) return;
-    setSettings(await api.putSettings({ [`template:${language.id}`]: problem.source }));
-    setNotice(`Saved as the template for ${language.name}`);
+  const updatePrefs = (patch: Partial<EditorPrefs>) => {
+    const values: Record<string, unknown> = {};
+    if (patch.autocomplete !== undefined) values.editor_autocomplete = patch.autocomplete;
+    if (patch.autoClose !== undefined) values.editor_auto_close = patch.autoClose;
+    if (patch.fontSize !== undefined) values.editor_font_size = patch.fontSize;
+    setSettings((s) => ({ ...s, ...values }));
+    api.putSettings(values).catch(() => {});
   };
 
   const startDrag = (e: React.PointerEvent) => {
@@ -362,38 +344,8 @@ export default function App() {
           </span>
         </div>
 
-        <div className="bar-limits">
-          <label>
-            <span>Time</span>
-            <input type="number" min={100} max={30000} step={100} value={problem.time_limit_ms}
-              onChange={(e) => update({ time_limit_ms: Number(e.target.value) || 1000 })} />
-            <span className="unit">ms</span>
-          </label>
-          <label>
-            <span>Memory</span>
-            <input type="number" min={16} max={4096} step={16} value={problem.memory_limit_mb}
-              onChange={(e) => update({ memory_limit_mb: Number(e.target.value) || 256 })} />
-            <span className="unit">MB</span>
-          </label>
-          <label>
-            <span>Compare</span>
-            <select value={problem.checker} onChange={(e) => update({ checker: e.target.value as Checker })}>
-              {CHECKERS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-            </select>
-          </label>
-          {problem.checker === 'float' && (
-            <label>
-              <span>Tolerance</span>
-              <input className="eps" type="number" step="any" min={0} value={problem.eps}
-                onChange={(e) => update({ eps: Number(e.target.value) || 1e-6 })} />
-            </label>
-          )}
-          <label>
-            <span>Language</span>
-            <select value={problem.language ?? ''} onChange={(e) => changeLanguage(e.target.value)}>
-              {languages.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-          </label>
+        <div className="bar-actions">
+          <button type="button" className="ghost" onClick={() => setSettingsOpen(true)}>Settings</button>
           {busy ? (
             <button type="button" className="run stop" onClick={stop}>Stop</button>
           ) : (
@@ -404,7 +356,6 @@ export default function App() {
         </div>
       </header>
 
-      {notice && <div className="notice" role="status">{notice}</div>}
       {problem.interactive && (
         <div className="notice warn">This problem is interactive. Interactive judging isn't supported yet, so results here won't be meaningful.</div>
       )}
@@ -421,28 +372,9 @@ export default function App() {
               onRun={(mode) => run(mode)}
               onSave={() => void save()}
               revealLine={reveal}
+              prefs={prefs}
             />
           </div>
-          <footer className="editor-foot">
-            <span className="cmd" title={language?.compile ?? language?.run}>
-              {language?.compile ?? language?.run ?? 'No language available'}
-            </span>
-            {language && (
-              <span className="foot-actions">
-                <button type="button" className="ghost" onClick={saveTemplate}>Save as template</button>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() => {
-                    if (confirm('Replace the code in the editor with your template?')) update({ source: templateFor(language) });
-                  }}
-                >
-                  Insert template
-                </button>
-              </span>
-            )}
-          </footer>
-          {language?.notes && <p className="lang-note">{language.notes}</p>}
           {compile && (compile.output || !compile.ok) && (
             <details className={`compiler ${compile.ok ? '' : 'failed'}`} open={!compile.ok}>
               <summary>
@@ -482,7 +414,6 @@ export default function App() {
             compileReason={compileSummary}
             languageName={language?.name ?? ''}
             error={runError}
-            onJump={(id) => cardRefs.current[id]?.scrollIntoView({ block: 'start' })}
           />
           <div className="cases">
             {problem.tests.map((t, i) => (
@@ -520,6 +451,14 @@ export default function App() {
           </div>
         </aside>
       </div>
+      <SettingsDialog
+        open={settingsOpen}
+        problem={problem}
+        prefs={prefs}
+        onProblemChange={update}
+        onPrefsChange={updatePrefs}
+        onClose={() => setSettingsOpen(false)}
+      />
     </div>
   );
 }

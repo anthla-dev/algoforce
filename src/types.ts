@@ -5,10 +5,6 @@ export interface Language {
   id: string;
   name: string;
   monaco: string;
-  version: string;
-  compile: string | null;
-  run: string;
-  notes: string;
   template: string;
 }
 

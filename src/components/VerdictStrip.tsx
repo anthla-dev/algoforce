@@ -10,7 +10,6 @@ interface Props {
   compileReason: string | null;
   languageName: string;
   error: string | null;
-  onJump: (id: string) => void;
 }
 
 function headline({ tests, cases, runIds, phase, summary, compileReason, languageName, error }: Props) {
@@ -34,30 +33,13 @@ function headline({ tests, cases, runIds, phase, summary, compileReason, languag
 }
 
 export function VerdictStrip(props: Props) {
-  const { tests, cases, onJump } = props;
   const h = headline(props);
   return (
-    <div className={`strip tone-${h.tone}`}>
-      <div className="strip-text" aria-live="polite">
+    <div className="strip-wrap">
+      <div className={`strip tone-${h.tone}`} aria-live="polite">
         <h2>{h.title}</h2>
         <p>{h.sub}</p>
       </div>
-      <ol className="tiles" aria-label="Cases">
-        {tests.map((t, i) => {
-          const s = cases[t.id];
-          const r = s?.status === 'done' ? s.result : null;
-          const cls = r ? `tone-${tone(r.verdict)}` : s ? `state-${s.status}` : 'state-idle';
-          const label = r ? VERDICTS[r.verdict].label : s?.status === 'running' ? 'Running' : s ? 'Queued' : 'Not run';
-          return (
-            <li key={t.id}>
-              <button type="button" className={`tile ${cls}`} onClick={() => onJump(t.id)} title={`Case ${i + 1}: ${label}`}>
-                <span className="n">{i + 1}</span>
-                <span className="v">{r ? VERDICTS[r.verdict].short : ''}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
     </div>
   );
 }

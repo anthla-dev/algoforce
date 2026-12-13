@@ -15,8 +15,9 @@ Live site: https://cf-ide.pages.dev
 | Save now (it also autosaves) | Ctrl/⌘ + S |
 
 - **Leave Expected output empty** to just run a case. It shows as "Ran without a check", and **Use as expected output** copies the program's output into the case. The button is turned off when the output was longer than 64 KB, because only the first 64 KB is kept.
-- **Compare** sets how output is checked: tokens (whitespace ignored), tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact.
-- **Save as template** makes the editor's code the starting code for new problems.
+- **Settings** (top right) holds two kinds of options:
+  - for the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact);
+  - for every problem: the editor's autocomplete suggestions, automatic closing of brackets and quotes, and font size.
 - **Your problems stay in this browser.** Clearing the site's data deletes them, and they don't sync to other browsers or devices.
 
 ## Deploying to Cloudflare Pages
@@ -167,7 +168,7 @@ A case with no expected output is shown as **Ran** instead of AC or WA.
 | `src/App.tsx` | The page: problem bar, editor, test cases, verdicts |
 | `src/api.ts` | Problem storage and run entry points used by the page; the C++ language settings and starting template |
 | `src/storage.ts` | Saves problems and settings in IndexedDB |
-| `src/components/` | Editor, case cards, verdict strip, diff view |
+| `src/components/` | Editor, case cards, verdict card, diff view, settings dialog |
 | `src/judge/runner.ts` | Compiles once, runs each case in its own worker, enforces limits, reports verdicts |
 | `src/judge/compile.worker.ts` | Runs Clang in a worker and loads the toolchain |
 | `src/judge/run.worker.ts` | Runs one test case and checks its output |
