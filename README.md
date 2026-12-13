@@ -2,7 +2,7 @@
 
 A browser IDE for Codeforces-style problems. Write C++ next to your test cases, press Run, and get a verdict for each case (AC, WA, TLE, MLE, RE, OLE, CE) with run time, memory, and a diff around the first mismatch.
 
-Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and problems are saved in the browser's own storage (IndexedDB). The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
+Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and nothing is stored: reloading the page starts over. The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
 
 Live site: https://algoforce.pages.dev
 
@@ -12,13 +12,15 @@ Live site: https://algoforce.pages.dev
 | --- | --- |
 | Run every case | Ctrl/⌘ + Enter |
 | Rerun only the cases that didn't pass | Ctrl/⌘ + Shift + Enter |
-| Save now (it also autosaves) | Ctrl/⌘ + S |
+| Download the code as a `.cpp` file | Ctrl/⌘ + S |
 
 - **Leave Expected output empty** to just run a case. It shows as "Ran without a check", and **Use as expected output** copies the program's output into the case. The button is turned off when the output was longer than 64 KB, because only the first 64 KB is kept.
 - **Settings** (top right) holds two kinds of options:
   - for the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact);
-  - for every problem: the editor's autocomplete suggestions, automatic closing of brackets and quotes, and font size.
-- **Your problems stay in this browser.** Clearing the site's data deletes them, and they don't sync to other browsers or devices.
+  - for the editor: autocomplete suggestions, automatic closing of brackets and quotes, and font size.
+- **Download .cpp** saves the editor's code as a file named after the problem, or `solution.cpp` if it has no name, ready to submit.
+- **New problem** clears the code, the cases and the problem's settings. If there is anything to lose, it asks first.
+- **Nothing is saved.** Reloading or closing the page clears everything, including Settings, so download your code before you leave.
 
 ## Deploying to Cloudflare Pages
 
@@ -166,8 +168,7 @@ A case with no expected output is shown as **Ran** instead of AC or WA.
 | Path | What it is |
 | --- | --- |
 | `src/App.tsx` | The page: problem bar, editor, test cases, verdicts |
-| `src/api.ts` | Problem storage and run entry points used by the page; the C++ language settings and starting template |
-| `src/storage.ts` | Saves problems and settings in IndexedDB |
+| `src/api.ts` | The C++ language settings, the starting template and a fresh problem; run entry points used by the page |
 | `src/components/` | Editor, case cards, verdict card, diff view, settings dialog |
 | `src/judge/runner.ts` | Compiles once, runs each case in its own worker, enforces limits, reports verdicts |
 | `src/judge/compile.worker.ts` | Runs Clang in a worker and loads the toolchain |
@@ -185,5 +186,4 @@ A case with no expected output is shown as **Ran** instead of AC or WA.
 
 - Languages other than C++
 - Importing problems from Codeforces
-- Syncing problems between browsers or devices
 - Interactive problems

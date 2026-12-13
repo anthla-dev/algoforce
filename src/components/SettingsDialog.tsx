@@ -114,7 +114,7 @@ export function SettingsDialog({ open, problem, prefs, onProblemChange, onPrefsC
 
         <section className="settings-group" aria-labelledby="settings-editor">
           <h3 id="settings-editor">Editor</h3>
-          <p className="settings-note">Applies to every problem.</p>
+          <p className="settings-note">Kept when you start a new problem. Reset when you reload the page.</p>
           <label className="check">
             <input type="checkbox" checked={prefs.autocomplete}
               onChange={(e) => onPrefsChange({ autocomplete: e.target.checked })} />

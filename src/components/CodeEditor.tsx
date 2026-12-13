@@ -11,16 +11,16 @@ interface Props {
   markers: Diagnostic[];
   onChange: (value: string) => void;
   onRun: (mode: 'all' | 'failing') => void;
-  onSave: () => void;
+  onDownload: () => void;
   revealLine: { line: number; nonce: number } | null;
   prefs: EditorPrefs;
 }
 
-export function CodeEditor({ path, language, value, markers, onChange, onRun, onSave, revealLine, prefs }: Props) {
+export function CodeEditor({ path, language, value, markers, onChange, onRun, onDownload, revealLine, prefs }: Props) {
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
-  const handlers = useRef({ onRun, onSave });
-  handlers.current = { onRun, onSave };
+  const handlers = useRef({ onRun, onDownload });
+  handlers.current = { onRun, onDownload };
 
   const onMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
@@ -28,7 +28,7 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
     const { KeyMod, KeyCode } = monaco;
     editor.addCommand(KeyMod.CtrlCmd | KeyCode.Enter, () => handlers.current.onRun('all'));
     editor.addCommand(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter, () => handlers.current.onRun('failing'));
-    editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => handlers.current.onSave());
+    editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => handlers.current.onDownload());
     editor.focus();
   };
 

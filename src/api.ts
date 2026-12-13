@@ -1,9 +1,7 @@
-import type { Language, Problem, ProblemSummary, RunEvent } from './types';
-import * as store from './storage';
+import type { Language, Problem, RunEvent } from './types';
 import { cancelRun, startRun, subscribeRun, type RunRequest } from './judge/runner';
 
 export type { RunRequest };
-export type ProblemPatch = Partial<Omit<Problem, 'id'>>;
 
 const TEMPLATE = `#include <bits/stdc++.h>
 using namespace std;
@@ -16,31 +14,24 @@ int main() {
 }
 `;
 
-const CPP: Language = { id: 'cpp20', name: 'C++20 (Clang, in your browser)', monaco: 'cpp', template: TEMPLATE };
+export const CPP: Language = { id: 'cpp20', name: 'C++20 (Clang, in your browser)', monaco: 'cpp', template: TEMPLATE };
 
-async function defaults(): Promise<Omit<Problem, 'id'>> {
-  const s = await store.getSettings();
-  const template = s[`template:${CPP.id}`];
-  return {
-    name: 'Untitled', url: null, grp: null, time_limit_ms: 2000, memory_limit_mb: 256, checker: 'tokens', eps: 1e-6,
-    language: CPP.id, source: typeof template === 'string' ? template : TEMPLATE, interactive: false,
-    tests: [{ id: '', input: '', expected: '' }],
-  };
-}
+export const newCaseId = () => Math.random().toString(36).slice(2, 14);
+
+export const freshProblem = (): Problem => ({
+  name: '',
+  time_limit_ms: 2000,
+  memory_limit_mb: 256,
+  checker: 'tokens',
+  eps: 1e-6,
+  source: CPP.template,
+  tests: [{ id: newCaseId(), input: '', expected: '' }],
+});
+
+export const isFresh = (p: Problem) =>
+  p.source === CPP.template && !p.name.trim() && p.tests.every((t) => !t.input && !t.expected);
 
 export const api = {
-  languages: async (): Promise<Language[]> => [CPP],
-  problems: (): Promise<ProblemSummary[]> => store.listProblems(),
-  problem: (id: number) => store.getProblem(id),
-  createProblem: async (body: ProblemPatch = {}) => {
-    const base = await defaults();
-    const tests = body.tests?.length ? body.tests : base.tests;
-    return store.createProblem({ ...base, ...body, tests });
-  },
-  saveProblem: (id: number, body: ProblemPatch) => store.updateProblem(id, body),
-  deleteProblem: (id: number) => store.deleteProblem(id),
-  settings: () => store.getSettings(),
-  putSettings: (values: Record<string, unknown>) => store.putSettings(values),
   startRun: async (body: RunRequest) => ({
     run_id: startRun({ ...body, tests: body.tests.map((t) => ({ ...t, expected: t.expected?.trim() ? t.expected : null })) }),
   }),
@@ -48,4 +39,3 @@ export const api = {
 };
 
 export const streamRun = (runId: string, onEvent: (ev: RunEvent) => void) => subscribeRun(runId, onEvent);
-

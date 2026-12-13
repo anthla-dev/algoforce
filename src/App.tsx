@@ -1,85 +1,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, streamRun } from './api';
+import { CPP, api, freshProblem, isFresh, newCaseId, streamRun } from './api';
 import { CaseCard } from './components/CaseCard';
 import { CodeEditor } from './components/CodeEditor';
 import { SettingsDialog, type EditorPrefs } from './components/SettingsDialog';
 import { VerdictStrip } from './components/VerdictStrip';
-import type {
-  CaseState, CompileEvent, Diagnostic, DoneEvent, Language, Problem, ProblemSummary, RunEvent,
-  RunPhase, TestCase,
-} from './types';
+import type { CaseState, CompileEvent, Diagnostic, DoneEvent, Problem, RunEvent, RunPhase, TestCase } from './types';
 import { modKey } from './verdicts';
 
-type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
-
-const newCaseId = () => Math.random().toString(36).slice(2, 14);
-
-function readSplit(): number {
-  try {
-    return Number(localStorage.getItem('algoforce.split')) || 56;
-  } catch {
-    return 56;
-  }
+function fileName(name: string) {
+  const base = name.trim().replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+  return `${base || 'solution'}.cpp`;
 }
 
 export default function App() {
-  const [languages, setLanguages] = useState<Language[]>([]);
-  const [settings, setSettings] = useState<Record<string, unknown>>({});
-  const [problems, setProblems] = useState<ProblemSummary[]>([]);
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const [problem, setProblem] = useState<Problem>(freshProblem);
+  const [prefs, setPrefs] = useState<EditorPrefs>({ autocomplete: true, autoClose: true, fontSize: 14 });
   const [cases, setCases] = useState<Record<string, CaseState>>({});
   const [runIds, setRunIds] = useState<string[]>([]);
   const [compile, setCompile] = useState<CompileEvent | null>(null);
   const [phase, setPhase] = useState<RunPhase>('idle');
   const [summary, setSummary] = useState<DoneEvent | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [saveState, setSaveState] = useState<SaveState>('saved');
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [split, setSplit] = useState(readSplit);
+  const [split, setSplit] = useState(56);
   const [reveal, setReveal] = useState<{ line: number; nonce: number } | null>(null);
 
   const problemRef = useRef(problem);
   problemRef.current = problem;
   const casesRef = useRef(cases);
   casesRef.current = cases;
-  const dirty = useRef(false);
   const activeRun = useRef<{ id: string; close: () => void } | null>(null);
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
   const mainRef = useRef<HTMLDivElement>(null);
 
-  const language = languages.find((l) => l.id === problem?.language) ?? null;
-
-  const save = useCallback(async () => {
-    const p = problemRef.current;
-    if (!p || !dirty.current) return;
-    dirty.current = false;
-    setSaveState('saving');
-    try {
-      const { id, ...body } = p;
-      await api.saveProblem(id, body);
-      setSaveState(dirty.current ? 'unsaved' : 'saved');
-      setProblems((list) => list.map((x) => (x.id === id ? { ...x, name: p.name, tests: p.tests.length } : x)));
-    } catch {
-      dirty.current = true;
-      setSaveState('error');
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!problem || !dirty.current) return;
-    const t = setTimeout(save, 600);
-    return () => clearTimeout(t);
-  }, [problem, save]);
-
   const update = useCallback((patch: Partial<Problem>) => {
-    const current = problemRef.current;
-    if (!current) return;
-    const next = { ...current, ...patch };
+    const next = { ...problemRef.current, ...patch };
     problemRef.current = next;
     setProblem(next);
-    dirty.current = true;
-    setSaveState('unsaved');
   }, []);
 
   const resetRun = useCallback(() => {
@@ -93,34 +50,23 @@ export default function App() {
     setPhase('idle');
   }, []);
 
-  const openProblem = useCallback(async (id: number) => {
-    await save();
-    const p = await api.problem(id);
+  const newProblem = () => {
+    if (!isFresh(problemRef.current) && !confirm('Start a new problem? This clears your code, test cases and settings for this problem.')) return;
+    if (activeRun.current) api.cancelRun(activeRun.current.id).catch(() => {});
     resetRun();
-    problemRef.current = p;
-    setProblem(p);
-    dirty.current = false;
-    setSaveState('saved');
-    api.putSettings({ last_problem: id }).catch(() => {});
-  }, [save, resetRun]);
+    const next = freshProblem();
+    problemRef.current = next;
+    setProblem(next);
+  };
 
-  const createProblem = useCallback(async () => {
-    await save();
-    const p = await api.createProblem({ name: 'Untitled problem' });
-    setProblems(await api.problems());
-    await openProblem(p.id);
-  }, [save, openProblem]);
-
-  useEffect(() => {
-    (async () => {
-      const [langs, list, s] = await Promise.all([api.languages(), api.problems(), api.settings()]);
-      setLanguages(langs);
-      setProblems(list);
-      setSettings(s);
-      const last = list.find((p) => p.id === s.last_problem)?.id ?? list[0]?.id;
-      if (last !== undefined) await openProblem(last);
-      else await createProblem();
-    })().catch((e) => setLoadError(String(e?.message ?? e)));
+  const download = useCallback(() => {
+    const p = problemRef.current;
+    const url = URL.createObjectURL(new Blob([p.source], { type: 'text/x-c++src' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName(p.name);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, []);
 
   const handleEvent = useCallback((runId: string, ev: RunEvent) => {
@@ -160,7 +106,6 @@ export default function App() {
 
   const run = useCallback(async (which: 'all' | 'failing' | string) => {
     const p = problemRef.current;
-    if (!p?.language) return;
     let tests = p.tests;
     if (which === 'failing') {
       const failing = tests.filter((t) => {
@@ -178,7 +123,6 @@ export default function App() {
       activeRun.current.close();
       activeRun.current = null;
     }
-    void save();
     setCompile(null);
     setSummary(null);
     setRunError(null);
@@ -191,7 +135,7 @@ export default function App() {
     });
     try {
       const { run_id } = await api.startRun({
-        language: p.language,
+        language: CPP.id,
         source: p.source,
         tests: tests.map((t) => ({ id: t.id, input: t.input, expected: t.expected })),
         time_limit_ms: p.time_limit_ms,
@@ -210,7 +154,7 @@ export default function App() {
         return next;
       });
     }
-  }, [save, handleEvent]);
+  }, [handleEvent]);
 
   const stop = useCallback(() => {
     if (activeRun.current) api.cancelRun(activeRun.current.id).catch(() => {});
@@ -224,24 +168,24 @@ export default function App() {
         void run(e.shiftKey ? 'failing' : 'all');
       } else if (e.key.toLowerCase() === 's') {
         e.preventDefault();
-        void save();
+        download();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [run, save]);
+  }, [run, download]);
 
   const updateCase = (id: string, patch: Partial<TestCase>) =>
-    update({ tests: problemRef.current!.tests.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
+    update({ tests: problemRef.current.tests.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
 
   const addCase = () => {
     const id = newCaseId();
-    update({ tests: [...problemRef.current!.tests, { id, input: '', expected: '' }] });
+    update({ tests: [...problemRef.current.tests, { id, input: '', expected: '' }] });
     requestAnimationFrame(() => cardRefs.current[id]?.scrollIntoView({ block: 'nearest' }));
   };
 
   const removeCase = (id: string) => {
-    update({ tests: problemRef.current!.tests.filter((t) => t.id !== id) });
+    update({ tests: problemRef.current.tests.filter((t) => t.id !== id) });
     setCases((c) => {
       const next = { ...c };
       delete next[id];
@@ -254,20 +198,7 @@ export default function App() {
     if (s?.status === 'done' && s.result.stdout !== undefined) updateCase(id, { expected: s.result.stdout });
   };
 
-  const prefs = useMemo<EditorPrefs>(() => ({
-    autocomplete: settings.editor_autocomplete !== false,
-    autoClose: settings.editor_auto_close !== false,
-    fontSize: typeof settings.editor_font_size === 'number' ? settings.editor_font_size : 14,
-  }), [settings.editor_autocomplete, settings.editor_auto_close, settings.editor_font_size]);
-
-  const updatePrefs = (patch: Partial<EditorPrefs>) => {
-    const values: Record<string, unknown> = {};
-    if (patch.autocomplete !== undefined) values.editor_autocomplete = patch.autocomplete;
-    if (patch.autoClose !== undefined) values.editor_auto_close = patch.autoClose;
-    if (patch.fontSize !== undefined) values.editor_font_size = patch.fontSize;
-    setSettings((s) => ({ ...s, ...values }));
-    api.putSettings(values).catch(() => {});
-  };
+  const updatePrefs = (patch: Partial<EditorPrefs>) => setPrefs((p) => ({ ...p, ...patch }));
 
   const startDrag = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -282,31 +213,14 @@ export default function App() {
     window.addEventListener('pointerup', up);
   };
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('algoforce.split', String(split));
-    } catch {}
-  }, [split]);
-
   const markers = useMemo<Diagnostic[]>(() => {
     const out = [...(compile?.diagnostics ?? [])];
-    const firstRuntime = problem?.tests
+    const firstRuntime = problem.tests
       .map((t) => cases[t.id])
       .find((s) => s?.status === 'done' && s.result.diagnostics?.length);
     if (firstRuntime?.status === 'done') out.push(...(firstRuntime.result.diagnostics ?? []));
     return out;
-  }, [compile, cases, problem?.tests]);
-
-  if (loadError) {
-    return (
-      <div className="fatal">
-        <h1>Couldn't open your saved problems</h1>
-        <p>{loadError}</p>
-        <p>Problems are stored in this browser. Reload the page, and check that the browser allows this site to store data.</p>
-      </div>
-    );
-  }
-  if (!problem) return <div className="fatal"><p>Loading…</p></div>;
+  }, [compile, cases, problem.tests]);
 
   const busy = phase === 'compiling' || phase === 'running';
   const firstError = compile?.diagnostics.find((d) => d.severity === 'error');
@@ -320,31 +234,20 @@ export default function App() {
     <div className="app">
       <header className="bar">
         <div className="bar-problem">
-          <select
-            aria-label="Open problem"
-            value={problem.id}
-            onChange={(e) => openProblem(Number(e.target.value))}
-          >
-            {problems.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-          <button type="button" className="ghost" onClick={createProblem}>New problem</button>
+          <button type="button" className="ghost" onClick={newProblem}>New problem</button>
           <input
             className="name"
             aria-label="Problem name"
+            placeholder="Untitled problem"
             value={problem.name}
             onChange={(e) => update({ name: e.target.value })}
           />
-          {problem.url && (
-            <a className="ghost link" href={problem.url} target="_blank" rel="noreferrer">Statement</a>
-          )}
-          <span className={`save ${saveState}`}>
-            {{ saved: 'Saved', saving: 'Saving', unsaved: 'Edited', error: 'Not saved, retrying on next edit' }[saveState]}
-          </span>
         </div>
 
         <div className="bar-actions">
+          <button type="button" className="ghost" onClick={download} title={`Downloads ${fileName(problem.name)} (${modKey}+S)`}>
+            Download .cpp
+          </button>
           <button type="button" className="ghost" onClick={() => setSettingsOpen(true)}>Settings</button>
           {busy ? (
             <button type="button" className="run stop" onClick={stop}>Stop</button>
@@ -356,21 +259,17 @@ export default function App() {
         </div>
       </header>
 
-      {problem.interactive && (
-        <div className="notice warn">This problem is interactive. Interactive judging isn't supported yet, so results here won't be meaningful.</div>
-      )}
-
       <div className="main" ref={mainRef} style={{ gridTemplateColumns: `${split}% 6px 1fr` }}>
         <div className="left">
           <div className="editor">
             <CodeEditor
-              path={`problem-${problem.id}.cpp`}
-              language={language?.monaco ?? 'cpp'}
+              path="main.cpp"
+              language={CPP.monaco}
               value={problem.source}
               markers={markers}
               onChange={(source) => update({ source })}
               onRun={(mode) => run(mode)}
-              onSave={() => void save()}
+              onDownload={download}
               revealLine={reveal}
               prefs={prefs}
             />
@@ -412,7 +311,7 @@ export default function App() {
             phase={phase}
             summary={summary}
             compileReason={compileSummary}
-            languageName={language?.name ?? ''}
+            languageName={CPP.name}
             error={runError}
           />
           <div className="cases">
@@ -432,21 +331,6 @@ export default function App() {
             ))}
             <div className="cases-foot">
               <button type="button" className="ghost" onClick={addCase}>Add case</button>
-              <button
-                type="button"
-                className="ghost danger"
-                onClick={async () => {
-                  if (!confirm(`Delete "${problem.name}" and its cases?`)) return;
-                  await api.deleteProblem(problem.id);
-                  dirty.current = false;
-                  const list = await api.problems();
-                  setProblems(list);
-                  if (list.length) await openProblem(list[0].id);
-                  else await createProblem();
-                }}
-              >
-                Delete problem
-              </button>
             </div>
           </div>
         </aside>

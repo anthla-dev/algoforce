@@ -1,5 +1,4 @@
 import type { CaseResult, Checker, Diagnostic, RunEvent, TestCase, Verdict } from '../types';
-import { getSettings } from '../storage';
 import type { CheckResult } from './checkers';
 import type { diffWindow } from './diff';
 import { classify, type RawRun } from './classify';
@@ -7,7 +6,7 @@ import { stackMb } from './limits';
 
 declare const __CLANG_VERSION__: string;
 const MB = 1024 * 1024;
-const OUTPUT_LIMIT = 64 * MB, SHOW_STDOUT = 64 * 1024, SHOW_STDERR = 16 * 1024, GRACE_MS = 500, MAX_CASES = 100;
+const OUTPUT_LIMIT = 64 * MB, SHOW_STDOUT = 64 * 1024, SHOW_STDERR = 16 * 1024, GRACE_MS = 500, MAX_CASES = 100, TIME_ALLOWANCE = 2;
 const COMPILE_TIMEOUT_MS = 60_000;
 const START_TIMEOUT_MS = 30_000;
 const CHECK_TIMEOUT_MS = 60_000;
@@ -162,7 +161,6 @@ async function judgeCase(run: Run, wasm: Uint8Array, req: RunRequest, c: TestCas
 
 async function execute(run: Run, req: RunRequest) {
   try {
-    const allowance = Number((await getSettings()).time_allowance) || 2;
     run.emit({ type: 'compiling', language: req.language });
     const comp = await compile(run, req.source, req.memory_limit_mb);
     const output = comp.log.slice(0, 256 * 1024);
@@ -189,7 +187,7 @@ async function execute(run: Run, req: RunRequest) {
       if (run.cancelled) r = { id: c.id, verdict: 'SKIP', reason: 'cancelled' };
       else {
         run.emit({ type: 'case_start', id: c.id });
-        r = await judgeCase(run, comp.wasm, req, c, allowance);
+        r = await judgeCase(run, comp.wasm, req, c, TIME_ALLOWANCE);
       }
       results.push(r);
       run.emit({ type: 'case', result: r });

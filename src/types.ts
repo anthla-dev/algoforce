@@ -15,27 +15,13 @@ export interface TestCase {
 }
 
 export interface Problem {
-  id: number;
   name: string;
-  url: string | null;
-  grp: string | null;
   time_limit_ms: number;
   memory_limit_mb: number;
   checker: Checker;
   eps: number;
-  language: string | null;
   source: string;
-  interactive: boolean;
   tests: TestCase[];
-}
-
-export interface ProblemSummary {
-  id: number;
-  name: string;
-  url: string | null;
-  grp: string | null;
-  updated_at: number;
-  tests: number;
 }
 
 export interface Diagnostic {
