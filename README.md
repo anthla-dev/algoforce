@@ -17,10 +17,10 @@ Live site: https://algoforce.pages.dev
 - **Leave Expected output empty** to just run a case. It shows as "Ran without a check", and **Use as expected output** copies the program's output into the case. The button is turned off when the output was longer than 64 KB, because only the first 64 KB is kept.
 - **Settings** (top right) holds two kinds of options:
   - for the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact);
-  - for the editor: autocomplete suggestions, automatic closing of brackets and quotes, and font size.
+  - for the editor: autocomplete suggestions, automatic closing of brackets and quotes, tab size (2 or 4 spaces), font size, and the starting template. **Edit template** opens a window where you can change the code new problems start with, then **Save** it or **Restore default**. These are remembered in this browser.
 - **Download .cpp** saves the editor's code as a file named after the problem, or `solution.cpp` if it has no name, ready to submit.
 - **New problem** clears the code, the cases and the problem's settings. If there is anything to lose, it asks first.
-- **Nothing is saved.** Reloading or closing the page clears everything, including Settings, so download your code before you leave.
+- **Your code and cases aren't saved.** Reloading or closing the page clears them, so download your code before you leave. Only the editor settings and starting template are remembered.
 
 ## Deploying to Cloudflare Pages
 
@@ -131,7 +131,21 @@ Each case is then checked in this order:
 4. **RE:** the program crashed. The reason names the cause: out-of-bounds access (SIGSEGV), division by zero (SIGFPE), abort or failed assert (SIGABRT), stack overflow, recursion too deep for the browser, or a non-zero exit code.
 5. **AC or WA:** decided by the Compare mode. On WA, the diff shows the lines around the first mismatch.
 
-A case with no expected output is shown as **Ran** instead of AC or WA.
+A case with no expected output is shown as **Ran** instead of AC or WA. A case skipped because the run reached its 2-minute budget is shown as **Stopped**.
+
+## Limits
+
+Programs run in your own browser tab, so these caps keep one program from hanging or crashing the page:
+
+| Limit | Value | Why |
+| --- | --- | --- |
+| Time limit per case | 100 to 10,000 ms | A case is stopped at the time limit × 2 + 0.5 s, so at most 20.5 s |
+| Memory limit | 16 to 1024 MB | The program's memory is capped at the limit plus its stack (at most 64 MB) |
+| Cases per problem | 20 | |
+| Whole run | 2 minutes | Cases not started by then are skipped, so a run ends within about 2 minutes plus one case |
+| Output | 64 MB | Longer output gives OLE |
+
+Every program runs in a background worker that is shut down when its case ends, so the page stays responsive even during an infinite loop.
 
 ## How it differs from Codeforces
 
@@ -169,14 +183,15 @@ A case with no expected output is shown as **Ran** instead of AC or WA.
 | --- | --- |
 | `src/App.tsx` | The page: problem bar, editor, test cases, verdicts |
 | `src/api.ts` | The C++ language settings, the starting template and a fresh problem; run entry points used by the page |
-| `src/components/` | Editor, case cards, verdict card, diff view, settings dialog |
+| `src/components/` | Editor, case cards, verdict card, diff view, settings and template windows |
+| `src/prefs.ts` | Editor settings and the starting template, saved in this browser |
 | `src/judge/runner.ts` | Compiles once, runs each case in its own worker, enforces limits, reports verdicts |
 | `src/judge/compile.worker.ts` | Runs Clang in a worker and loads the toolchain |
 | `src/judge/run.worker.ts` | Runs one test case and checks its output |
 | `src/judge/classify.ts` | Turns what a run observed into a verdict and a reason |
 | `src/judge/checkers.ts`, `diff.ts` | Compare modes and the mismatch diff |
 | `src/judge/stackcheck.ts` | Adds the stack-overflow check to compiled programs |
-| `src/judge/flags.ts`, `limits.ts`, `header.ts` | Compiler flags, stack and memory sizes, the stand-in `<bits/stdc++.h>` |
+| `src/judge/flags.ts`, `limits.ts`, `header.ts` | Compiler flags; stack size and the run limits; the stand-in `<bits/stdc++.h>` |
 | `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files; runs before `dev` and `build` |
 | `public/_headers` | Cloudflare rule that caches the compiler for a year |
 | `wrangler.toml` | Cloudflare Pages project name and output folder |

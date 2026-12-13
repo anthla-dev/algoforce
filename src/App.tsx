@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CPP, api, freshProblem, isFresh, newCaseId, streamRun } from './api';
 import { CaseCard } from './components/CaseCard';
 import { CodeEditor } from './components/CodeEditor';
-import { SettingsDialog, type EditorPrefs } from './components/SettingsDialog';
+import { SettingsDialog } from './components/SettingsDialog';
+import { TemplateDialog } from './components/TemplateDialog';
+import { LIMITS } from './judge/limits';
+import { defaultTemplate, loadPrefs, savePrefs, startingCode, type EditorPrefs } from './prefs';
 import { VerdictStrip } from './components/VerdictStrip';
 import type { CaseState, CompileEvent, Diagnostic, DoneEvent, Problem, RunEvent, RunPhase, TestCase } from './types';
 import { modKey } from './verdicts';
@@ -13,8 +16,8 @@ function fileName(name: string) {
 }
 
 export default function App() {
-  const [problem, setProblem] = useState<Problem>(freshProblem);
-  const [prefs, setPrefs] = useState<EditorPrefs>({ autocomplete: true, autoClose: true, fontSize: 14 });
+  const [prefs, setPrefs] = useState<EditorPrefs>(loadPrefs);
+  const [problem, setProblem] = useState<Problem>(() => freshProblem(startingCode(prefs)));
   const [cases, setCases] = useState<Record<string, CaseState>>({});
   const [runIds, setRunIds] = useState<string[]>([]);
   const [compile, setCompile] = useState<CompileEvent | null>(null);
@@ -22,11 +25,14 @@ export default function App() {
   const [summary, setSummary] = useState<DoneEvent | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [split, setSplit] = useState(56);
   const [reveal, setReveal] = useState<{ line: number; nonce: number } | null>(null);
 
   const problemRef = useRef(problem);
   problemRef.current = problem;
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
   const casesRef = useRef(cases);
   casesRef.current = cases;
   const activeRun = useRef<{ id: string; close: () => void } | null>(null);
@@ -51,10 +57,10 @@ export default function App() {
   }, []);
 
   const newProblem = () => {
-    if (!isFresh(problemRef.current) && !confirm('Start a new problem? This clears your code, test cases and settings for this problem.')) return;
+    if (!isFresh(problemRef.current, startingCode(prefsRef.current)) && !confirm('Start a new problem? This clears your code, test cases and settings for this problem.')) return;
     if (activeRun.current) api.cancelRun(activeRun.current.id).catch(() => {});
     resetRun();
-    const next = freshProblem();
+    const next = freshProblem(startingCode(prefsRef.current));
     problemRef.current = next;
     setProblem(next);
   };
@@ -162,7 +168,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey)) return;
+      if (!(e.metaKey || e.ctrlKey) || document.querySelector('dialog[open]')) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         void run(e.shiftKey ? 'failing' : 'all');
@@ -198,7 +204,16 @@ export default function App() {
     if (s?.status === 'done' && s.result.stdout !== undefined) updateCase(id, { expected: s.result.stdout });
   };
 
-  const updatePrefs = (patch: Partial<EditorPrefs>) => setPrefs((p) => ({ ...p, ...patch }));
+  const updatePrefs = (patch: Partial<EditorPrefs>) => {
+    const before = startingCode(prefsRef.current);
+    const next = { ...prefsRef.current, ...patch };
+    prefsRef.current = next;
+    setPrefs(next);
+    const after = startingCode(next);
+    if (after !== before && problemRef.current.source === before) update({ source: after });
+  };
+
+  useEffect(() => savePrefs(prefs), [prefs]);
 
   const startDrag = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -330,7 +345,15 @@ export default function App() {
               />
             ))}
             <div className="cases-foot">
-              <button type="button" className="ghost" onClick={addCase}>Add case</button>
+              <button
+                type="button"
+                className="ghost"
+                onClick={addCase}
+                disabled={problem.tests.length >= LIMITS.maxCases}
+                title={problem.tests.length >= LIMITS.maxCases ? `A problem can have at most ${LIMITS.maxCases} cases` : undefined}
+              >
+                Add case
+              </button>
             </div>
           </div>
         </aside>
@@ -341,7 +364,16 @@ export default function App() {
         prefs={prefs}
         onProblemChange={update}
         onPrefsChange={updatePrefs}
+        onEditTemplate={() => setTemplateOpen(true)}
         onClose={() => setSettingsOpen(false)}
+      />
+      <TemplateDialog
+        open={templateOpen}
+        value={startingCode(prefs)}
+        defaultValue={defaultTemplate(prefs.tabSize)}
+        prefs={prefs}
+        onSave={(template) => updatePrefs({ template })}
+        onClose={() => setTemplateOpen(false)}
       />
     </div>
   );

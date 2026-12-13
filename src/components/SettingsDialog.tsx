@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { LIMITS } from '../judge/limits';
+import type { EditorPrefs, TabSize } from '../prefs';
 import type { Checker, Problem } from '../types';
-
-export interface EditorPrefs {
-  autocomplete: boolean;
-  autoClose: boolean;
-  fontSize: number;
-}
 
 const CHECKERS: { id: Checker; label: string }[] = [
   { id: 'tokens', label: 'Tokens (whitespace ignored)' },
@@ -59,10 +55,11 @@ interface Props {
   prefs: EditorPrefs;
   onProblemChange: (patch: Partial<Problem>) => void;
   onPrefsChange: (patch: Partial<EditorPrefs>) => void;
+  onEditTemplate: () => void;
   onClose: () => void;
 }
 
-export function SettingsDialog({ open, problem, prefs, onProblemChange, onPrefsChange, onClose }: Props) {
+export function SettingsDialog({ open, problem, prefs, onProblemChange, onPrefsChange, onEditTemplate, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -90,12 +87,15 @@ export function SettingsDialog({ open, problem, prefs, onProblemChange, onPrefsC
 
         <section className="settings-group" aria-labelledby="settings-problem">
           <h3 id="settings-problem">This problem</h3>
+          <p className="settings-note">
+            Time limit up to {LIMITS.maxTimeMs.toLocaleString()} ms, memory limit up to {LIMITS.maxMemoryMb} MB.
+          </p>
           <div className="fields">
             <label htmlFor="set-time">Time limit</label>
-            <NumberField id="set-time" value={problem.time_limit_ms} min={100} max={30000} step={100} unit="ms"
+            <NumberField id="set-time" value={problem.time_limit_ms} min={LIMITS.minTimeMs} max={LIMITS.maxTimeMs} step={100} unit="ms"
               onCommit={(time_limit_ms) => onProblemChange({ time_limit_ms })} />
             <label htmlFor="set-memory">Memory limit</label>
-            <NumberField id="set-memory" value={problem.memory_limit_mb} min={16} max={4096} step={16} unit="MB"
+            <NumberField id="set-memory" value={problem.memory_limit_mb} min={LIMITS.minMemoryMb} max={LIMITS.maxMemoryMb} step={16} unit="MB"
               onCommit={(memory_limit_mb) => onProblemChange({ memory_limit_mb })} />
             <label htmlFor="set-compare">Compare output</label>
             <select id="set-compare" value={problem.checker}
@@ -114,7 +114,7 @@ export function SettingsDialog({ open, problem, prefs, onProblemChange, onPrefsC
 
         <section className="settings-group" aria-labelledby="settings-editor">
           <h3 id="settings-editor">Editor</h3>
-          <p className="settings-note">Kept when you start a new problem. Reset when you reload the page.</p>
+          <p className="settings-note">Remembered in this browser.</p>
           <label className="check">
             <input type="checkbox" checked={prefs.autocomplete}
               onChange={(e) => onPrefsChange({ autocomplete: e.target.checked })} />
@@ -126,9 +126,24 @@ export function SettingsDialog({ open, problem, prefs, onProblemChange, onPrefsC
             Close brackets and quotes automatically
           </label>
           <div className="fields">
+            <span className="field-label" id="set-tab-label">Tab size</span>
+            <div className="choices" role="radiogroup" aria-labelledby="set-tab-label">
+              {([2, 4] as TabSize[]).map((n) => (
+                <label key={n}>
+                  <input type="radio" name="tab-size" checked={prefs.tabSize === n}
+                    onChange={() => onPrefsChange({ tabSize: n })} />
+                  {n} spaces
+                </label>
+              ))}
+            </div>
             <label htmlFor="set-font">Font size</label>
             <NumberField id="set-font" value={prefs.fontSize} min={10} max={24} step={1} unit="px"
               onCommit={(fontSize) => onPrefsChange({ fontSize })} />
+            <span className="field-label">Starting template</span>
+            <span className="field">
+              <button type="button" className="ghost" onClick={onEditTemplate}>Edit template</button>
+              <span className="unit">{prefs.template === null ? 'Default' : 'Custom'}</span>
+            </span>
           </div>
         </section>
       </div>

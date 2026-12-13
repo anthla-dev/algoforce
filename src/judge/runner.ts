@@ -2,11 +2,11 @@ import type { CaseResult, Checker, Diagnostic, RunEvent, TestCase, Verdict } fro
 import type { CheckResult } from './checkers';
 import type { diffWindow } from './diff';
 import { classify, type RawRun } from './classify';
-import { stackMb } from './limits';
+import { LIMITS, clamp, stackMb } from './limits';
 
 declare const __CLANG_VERSION__: string;
 const MB = 1024 * 1024;
-const OUTPUT_LIMIT = 64 * MB, SHOW_STDOUT = 64 * 1024, SHOW_STDERR = 16 * 1024, GRACE_MS = 500, MAX_CASES = 100, TIME_ALLOWANCE = 2;
+const OUTPUT_LIMIT = 64 * MB, SHOW_STDOUT = 64 * 1024, SHOW_STDERR = 16 * 1024, GRACE_MS = 500, TIME_ALLOWANCE = 2;
 const COMPILE_TIMEOUT_MS = 60_000;
 const START_TIMEOUT_MS = 30_000;
 const CHECK_TIMEOUT_MS = 60_000;
@@ -182,10 +182,13 @@ async function execute(run: Run, req: RunRequest) {
       return;
     }
     const results: CaseResult[] = [];
+    const runStart = performance.now();
     for (const c of req.tests) {
       let r: CaseResult;
       if (run.cancelled) r = { id: c.id, verdict: 'SKIP', reason: 'cancelled' };
-      else {
+      else if (performance.now() - runStart > LIMITS.runBudgetMs) {
+        r = { id: c.id, verdict: 'SKIP', reason: `not run: a run stops starting new cases after ${LIMITS.runBudgetMs / 60_000} minutes` };
+      } else {
         run.emit({ type: 'case_start', id: c.id });
         r = await judgeCase(run, comp.wasm, req, c, TIME_ALLOWANCE);
       }
@@ -207,7 +210,12 @@ async function execute(run: Run, req: RunRequest) {
 
 export function startRun(req: RunRequest): string {
   if (!req.tests.length) throw new Error('no test cases');
-  if (req.tests.length > MAX_CASES) throw new Error(`at most ${MAX_CASES} cases per run`);
+  if (req.tests.length > LIMITS.maxCases) throw new Error(`at most ${LIMITS.maxCases} cases per run`);
+  req = {
+    ...req,
+    time_limit_ms: clamp(req.time_limit_ms, LIMITS.minTimeMs, LIMITS.maxTimeMs),
+    memory_limit_mb: clamp(req.memory_limit_mb, LIMITS.minMemoryMb, LIMITS.maxMemoryMb),
+  };
   for (const [id, r] of [...RUNS]) if (RUNS.size > 30 && r.finished) RUNS.delete(id);
   const run = new Run();
   RUNS.set(run.id, run);

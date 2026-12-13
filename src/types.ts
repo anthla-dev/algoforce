@@ -5,7 +5,6 @@ export interface Language {
   id: string;
   name: string;
   monaco: string;
-  template: string;
 }
 
 export interface TestCase {

@@ -25,7 +25,7 @@ function headline({ tests, cases, runIds, phase, summary, compileReason, languag
     if (summary.verdict === 'CE') return { tone: 'ce', title: 'Compilation error', sub: compileReason ?? 'See the compiler output below the editor.' };
     if (summary.verdict === 'AC') return { tone: 'ac', title: 'Accepted', sub: stats };
     if (summary.verdict === 'RAN') return { tone: 'ran', title: 'Finished', sub: `${stats} Cases without expected output were only run.` };
-    if (summary.verdict === 'SKIP') return { tone: 'skip', title: 'Stopped', sub: 'The run was cancelled.' };
+    if (summary.verdict === 'SKIP') return { tone: 'skip', title: 'Stopped', sub: `${stats} The run stopped before every case finished.` };
     const n = tests.findIndex((t) => t.id === summary.first_failed) + 1;
     return { tone: tone(summary.verdict), title: `${VERDICTS[summary.verdict].label} on case ${n}`, sub: stats };
   }
