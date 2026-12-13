@@ -15,7 +15,7 @@ import App from './App';
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
 
-monaco.editor.defineTheme('cfide-ink', {
+monaco.editor.defineTheme('algoforce-ink', {
   base: 'vs-dark',
   inherit: true,
   rules: [

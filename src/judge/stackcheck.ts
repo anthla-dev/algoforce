@@ -1,4 +1,4 @@
-export const OVERFLOW_FLAG = '__cfide_stack_overflow';
+export const OVERFLOW_FLAG = '__algoforce_stack_overflow';
 
 class Reader {
   constructor(readonly b: Uint8Array, public p = 0) {}

@@ -4,7 +4,7 @@ type Row = Problem & { created_at: number; updated_at: number };
 let dbp: Promise<IDBDatabase> | null = null;
 
 const open = () => (dbp ??= new Promise((resolve, reject) => {
-  const r = indexedDB.open('cfide', 1);
+  const r = indexedDB.open('algoforce', 1);
   r.onupgradeneeded = () => {
     r.result.createObjectStore('problems', { keyPath: 'id', autoIncrement: true });
     r.result.createObjectStore('settings');

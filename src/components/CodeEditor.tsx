@@ -39,7 +39,7 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
     if (!monaco || !model) return;
     monaco.editor.setModelMarkers(
       model,
-      'cfide',
+      'algoforce',
       markers.map((d) => ({
         startLineNumber: d.line,
         startColumn: d.column,
@@ -90,7 +90,7 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
       path={path}
       language={language}
       value={value}
-      theme="cfide-ink"
+      theme="algoforce-ink"
       onMount={onMount}
       onChange={(v) => onChange(v ?? '')}
       options={options}

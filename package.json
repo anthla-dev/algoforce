@@ -1,5 +1,5 @@
 {
-  "name": "cf-ide",
+  "name": "algoforce",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -8,7 +8,7 @@
     "build": "npm run prepare-clang && tsc --noEmit && vite build",
     "prepare-clang": "node scripts/prepare-clang.mjs",
     "test": "vitest run",
-    "deploy": "npm run build && npx --yes wrangler@4 pages deploy dist --project-name cf-ide --branch main"
+    "deploy": "npm run build && npx --yes wrangler@4 pages deploy dist --project-name algoforce --branch main"
   },
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "^0.4.2",

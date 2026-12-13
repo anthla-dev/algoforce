@@ -22,7 +22,7 @@ async function gunzipped(res: Response, headers: Record<string, string>): Promis
 
 const modules = new Map<string, WebAssembly.Module>();
 let resources: ArrayBuffer | null = null;
-const TAG = 'x-cfide-url';
+const TAG = 'x-algoforce-url';
 const wasmHeaders = (url: string) => ({ 'content-type': 'application/wasm', [TAG]: url });
 const tarHeaders = { 'content-type': 'application/x-tar' };
 

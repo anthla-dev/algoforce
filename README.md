@@ -1,10 +1,10 @@
-# CF IDE
+# AlgoForce
 
 A browser IDE for Codeforces-style problems. Write C++ next to your test cases, press Run, and get a verdict for each case (AC, WA, TLE, MLE, RE, OLE, CE) with run time, memory, and a diff around the first mismatch.
 
 Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and problems are saved in the browser's own storage (IndexedDB). The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
 
-Live site: https://cf-ide.pages.dev
+Live site: https://algoforce.pages.dev
 
 ## Using it
 
@@ -50,10 +50,10 @@ Run each command from the repository folder, one at a time.
 4. Create the Pages project. You only do this once:
 
    ```bash
-   npx wrangler@4 pages project create cf-ide --production-branch main
+   npx wrangler@4 pages project create algoforce --production-branch main
    ```
 
-   If the name `cf-ide` is taken, pick another and use it in three places: this command, `name` in `wrangler.toml`, and `--project-name` in the `deploy` script in `package.json`.
+   If the name `algoforce` is taken, pick another and use it in three places: this command, `name` in `wrangler.toml`, and `--project-name` in the `deploy` script in `package.json`.
 
 5. Build and upload the site:
 
@@ -68,7 +68,7 @@ Run each command from the repository folder, one at a time.
 Open the site and press Run. The first Run downloads about 26 MB of compiler, and later visits load it from the browser's cache. To confirm the cache rule is active:
 
 ```bash
-curl -sI https://cf-ide.pages.dev/clang/22.0.0-git20695-13/llvm.core.wasm.bin
+curl -sI https://algoforce.pages.dev/clang/22.0.0-git20695-13/llvm.core.wasm.bin
 ```
 
 The response should include `cache-control: public, max-age=31536000, immutable`. The folder name is the version of the `@yowasp/clang` package.
@@ -102,7 +102,7 @@ npm run build
 Then upload it:
 
 ```bash
-npx wrangler@4 pages deploy dist --project-name cf-ide --branch preview
+npx wrangler@4 pages deploy dist --project-name algoforce --branch preview
 ```
 
 Wrangler prints a separate preview address.

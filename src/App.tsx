@@ -16,7 +16,7 @@ const newCaseId = () => Math.random().toString(36).slice(2, 14);
 
 function readSplit(): number {
   try {
-    return Number(localStorage.getItem('cfide.split')) || 56;
+    return Number(localStorage.getItem('algoforce.split')) || 56;
   } catch {
     return 56;
   }
@@ -284,7 +284,7 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('cfide.split', String(split));
+      localStorage.setItem('algoforce.split', String(split));
     } catch {}
   }, [split]);
 
