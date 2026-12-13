@@ -1,171 +1,167 @@
 # CF IDE
 
-A single-user IDE for Codeforces-style problems. Write C++ in the browser, keep input and expected-output cases beside it, and press Run. Each case gets a verdict (AC, WA, TLE, MLE, RE, OLE, CE), run time, memory, and a diff around the first mismatch.
+A browser IDE for Codeforces-style problems. Write C++ next to your test cases, press Run, and get a verdict for each case (AC, WA, TLE, MLE, RE, OLE, CE) with run time, memory, and a diff around the first mismatch.
 
-**The app now runs entirely in your browser** and can be hosted for free on Cloudflare Pages: problems are stored in IndexedDB, and C++ is compiled with Clang running as WebAssembly. See [Hosted, in-browser mode](#hosted-in-browser-mode-free-no-card) below.
+Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and problems are saved in the browser's own storage (IndexedDB). The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
 
-The sections from "Run it" to "Layout" describe the original local app (Python backend, Docker). The frontend no longer calls it; it's kept as the planned native GCC fallback.
-
-- **Backend (local app):** Python (FastAPI). It compiles once, runs every case under resource limits, and streams results over Server-Sent Events.
-- **Frontend:** React and Monaco (the VS Code editor), bundled locally with no CDN.
-- **Storage:** IndexedDB in the hosted app; SQLite in the local app.
-
-## Run it
-
-### With Docker (recommended on macOS)
-
-```sh
-docker compose up --build
-```
-
-Open http://localhost:8000. Problems and code persist in the `cfide-data` volume.
-
-The image is Debian 13, which ships GCC 14, close to Codeforces' G++23 14.2. It also includes Python 3 and Java 21, plus PyPy 3 when Debian packages it. Build with `--build-arg WITH_JAVA=0` or `--build-arg WITH_PYPY=0` to leave those out. Languages are detected at startup, so anything missing is hidden.
-
-### Without Docker (Linux only)
-
-You need `g++`, `gcc`, `python3` (3.11 or newer), `prlimit` (util-linux) and Node 20 or newer. Java and PyPy are optional.
-
-```sh
-cd frontend && npm ci && npm run build && cd ..
-cd backend
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
-python -m app            # http://localhost:8000
-```
-
-macOS can't run the backend natively. Apple's `g++` is Clang, `-static` and RLIMIT_AS don't behave the same, and there's no `/proc`. Use Docker on a Mac.
-
-### Frontend development
-
-Run the backend as above, then `cd frontend && npm run dev` and open http://localhost:5173. Vite proxies `/api` to port 8000.
+Live site: https://cf-ide.pages.dev
 
 ## Using it
 
 | Action | Keys |
 | --- | --- |
 | Run every case | Ctrl/⌘ + Enter |
-| Rerun only cases that didn't pass | Ctrl/⌘ + Shift + Enter |
+| Rerun only the cases that didn't pass | Ctrl/⌘ + Shift + Enter |
 | Save now (it also autosaves) | Ctrl/⌘ + S |
 
-- **Leave Expected output empty** to just run a case. It shows as "Ran without a check", and **Use as expected output** copies the program's output into the case.
-- **Compare** picks the checker: tokens (whitespace ignored, like testlib's `wcmp`), tokens ignoring case, numbers with an absolute-or-relative tolerance, lines, or exact.
-- **G++20 debug: ASan + UBSan** builds with sanitizers and `_GLIBCXX_DEBUG`. Out-of-bounds access, signed overflow and similar bugs come back as RE with the line marked in the editor. Times and memory in this mode aren't representative.
-- **Save as template** stores the editor's code as the starting code for that language.
+- **Leave Expected output empty** to just run a case. It shows as "Ran without a check", and **Use as expected output** copies the program's output into the case. The button is turned off when the output was longer than 64 KB, because only the first 64 KB is kept.
+- **Compare** sets how output is checked: tokens (whitespace ignored), tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact.
+- **Save as template** makes the editor's code the starting code for new problems.
+- **Your problems stay in this browser.** Clearing the site's data deletes them, and they don't sync to other browsers or devices.
 
-### Importing problems with Competitive Companion (local app only)
+## Deploying to Cloudflare Pages
 
-Install the [Competitive Companion](https://github.com/jmerle/competitive-companion) browser extension. On a Codeforces problem page, click its green plus icon. The problem's name, limits and sample tests show up here, and the problem opens automatically. Importing a problem you already have replaces its tests and limits but keeps your code.
+You need:
 
-The app listens for the extension on port **27121**. That's one of the extension's built-in ports (the one it uses for the CPH VS Code extension), so nothing needs configuring. If you also run CPH, set `CFIDE_CC_PORT` to another port and add that port as a custom port in the extension's settings.
+- Node.js 20.19 or newer, or 22.12 or newer (`node --version` shows yours)
+- A free Cloudflare account
+
+Run each command from the repository folder, one at a time.
+
+1. Install the dependencies:
+
+   ```bash
+   npm ci
+   ```
+
+2. Run the tests. This is optional and takes under a minute:
+
+   ```bash
+   npm test
+   ```
+
+3. Sign in to Cloudflare. A browser tab opens where you approve access:
+
+   ```bash
+   npx wrangler@4 login
+   ```
+
+4. Create the Pages project. You only do this once:
+
+   ```bash
+   npx wrangler@4 pages project create cf-ide --production-branch main
+   ```
+
+   If the name `cf-ide` is taken, pick another and use it in three places: this command, `name` in `wrangler.toml`, and `--project-name` in the `deploy` script in `package.json`.
+
+5. Build and upload the site:
+
+   ```bash
+   npm run deploy
+   ```
+
+   Wrangler prints the site's address when the upload finishes.
+
+### Checking a deploy
+
+Open the site and press Run. The first Run downloads about 26 MB of compiler, and later visits load it from the browser's cache. To confirm the cache rule is active:
+
+```bash
+curl -sI https://cf-ide.pages.dev/clang/22.0.0-git20695-13/llvm.core.wasm.bin
+```
+
+The response should include `cache-control: public, max-age=31536000, immutable`. The folder name is the version of the `@yowasp/clang` package.
+
+### Publishing changes
+
+Run `npm run deploy` again. It replaces the live site.
+
+To check a change online first without touching the live site, upload it as a preview. Build it:
+
+```bash
+npm run build
+```
+
+Then upload it:
+
+```bash
+npx wrangler@4 pages deploy dist --project-name cf-ide --branch preview
+```
+
+Wrangler prints a separate preview address.
+
+While editing code, `npm run dev` serves the app at http://localhost:5173 and reloads it on every save.
+
+### Updating the compiler
+
+```bash
+npm update @yowasp/clang
+```
+
+Then run `npm test` before deploying. The stack-check tests compile real programs with the new compiler and fail if its output can no longer be instrumented.
 
 ## How verdicts are decided
 
-Rules are checked in this order for each case:
+Before any case runs, a compile error gives **CE** for every case, with errors and warnings marked in the editor. Global and static data larger than the memory limit gives **MLE** for every case.
 
-1. **CE:** the compiler failed. Errors and warnings are marked in the editor.
-2. **TLE:** CPU time went over the limit. The program is killed at limit + 0.5 s so the real time can be shown. A program that uses little CPU but exceeds the wall-clock limit (2 × TL + 1 s) is also TLE, flagged as "may be waiting for input or sleeping".
-3. **MLE:** peak RSS went over the limit. A crash caused by a failed allocation also counts (`std::bad_alloc`, `MemoryError`, `OutOfMemoryError`, or a crash within 5% of the limit).
-4. **OLE:** output went over 64 MB.
-5. **RE:** the program died from a signal or exited non-zero. The signal is explained, and Python and Java crashes are mapped to a line.
-6. **AC or WA:** decided by the selected checker. On WA, the diff shows the lines around the first mismatch.
+Each case is then checked in this order:
 
-**How it measures:**
+1. **TLE:** the run took longer than the time limit × 2. A run is stopped at that limit plus 0.5 s.
+2. **OLE:** the program printed more than 64 MB.
+3. **MLE:** memory went over the limit, or an allocation failed (`std::bad_alloc`, or an abort within 5% of the limit).
+4. **RE:** the program crashed. The reason names the cause: out-of-bounds access (SIGSEGV), division by zero (SIGFPE), abort or failed assert (SIGABRT), stack overflow, recursion too deep for the browser, or a non-zero exit code.
+5. **AC or WA:** decided by the Compare mode. On WA, the diff shows the lines around the first mismatch.
 
-- Programs start through a small C launcher (`backend/app/cfide_exec.c`). Linux keeps a process's peak memory across `exec`, so a program forked straight from the Python server would report the server's ~30 MB as its own. With the launcher, a trivial C++ program reports about 2 MB.
-- Limits are applied with `prlimit`: CPU, address space (memory limit + 64 MB, native programs only), a stack as large as the memory limit (Codeforces gives 256 MiB), file size, and process count.
-- Java and PyPy reserve large address ranges up front, so they're policed by peak RSS instead. Java also gets `-Xmx<limit>M`, as on Codeforces.
+A case with no expected output is shown as **Ran** instead of AC or WA.
 
-## How results differ from Codeforces
+## How it differs from Codeforces
 
-These are local verdicts. Codeforces judges on Windows with different hardware, and some problems use special checkers that accept any valid answer. Treat times as relative, and be wary of anything close to the limit. The compile flags match Codeforces' published command lines, except `-Wl,--stack`, which is a Windows-only linker option; the stack is set at run time instead.
+- **Compiler:** Clang 22 targeting WebAssembly, with `-std=c++20 -O2 -flto=thin -DONLINE_JUDGE -fno-exceptions`. That means:
+  - no `try`/`catch`;
+  - no `<ext/pb_ds>`;
+  - `long` and `size_t` are 32-bit;
+  - writing through a null pointer doesn't crash;
+  - `<bits/stdc++.h>` is a stand-in that includes the common standard headers but no threading headers.
+- **Time:** wall-clock time in your browser, roughly 2× slower than native. The time limit is therefore doubled.
+- **Memory:** the figure shown excludes the reserved stack.
+- **Stack:** a quarter of the memory limit, at most 64 MB. In Chrome, simple recursion fails beyond about 13,000 calls.
+- **Browsers:** tested in Chromium only. Firefox and Safari are untested.
 
-## Configuration
+## How it works
 
-All settings are optional environment variables.
+- **Toolchain download.** The compiler is the `@yowasp/clang` package (Clang and LLD built as WebAssembly). Cloudflare Pages rejects any file over 25 MiB, and the main compiler file is about 74 MB. So `scripts/prepare-clang.mjs` stores each toolchain file gzipped as `.bin`, and the browser unpacks it.
+  - The largest `.bin` file is 21.6 MiB.
+  - `.bin` is used rather than `.gz` because some servers add a compression header to `.gz` files.
+- **ThinLTO.** Without link-time optimization, large zero-filled global arrays made builds very slow: a 38 MiB array took 37 s. Full LTO fixed that but cut the deepest reachable recursion by about a quarter, so builds use ThinLTO (`-flto=thin`).
+- **Stack overflow.** The linker places the stack at the bottom of memory, growing toward address 0. An overflow wrapped the stack pointer to the top of the 4 GiB address space, which crashed the whole Chrome tab.
+  - `src/judge/stackcheck.ts` rewrites each compiled program to check the stack pointer after every change. An overflow then stops the program with "stack overflow".
+  - A program the rewriter can't handle runs unchecked.
+- **Recursion depth.** Where the browser supports JSPI (`WebAssembly.promising`), the program runs on its own stack. In Chromium this raised the limit from about 7,000 to about 13,000 simple calls.
+- **Output.** Standard output is presented to the program as a file, so it is buffered the way it is when a judge redirects output. Output is compared inside the worker that ran the program, so large outputs don't freeze the page.
+- **Stop.** Stopping a run discards the compile worker. The already-loaded compiler is handed to the next worker, so compiling again doesn't download it again.
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `CFIDE_PORT` | 8000 | UI and API port |
-| `CFIDE_CC_PORT` | 27121 | Competitive Companion port, `0` to disable |
-| `CFIDE_HOST` | 127.0.0.1 | Bind address (`0.0.0.0` inside Docker) |
-| `CFIDE_DATA_DIR` | `backend/data` | SQLite location |
-| `CFIDE_WORK_DIR` | `/tmp/cfide` | Compile cache and per-case scratch space |
-| `CFIDE_RUNNER_UID` | unset | When the server runs as root, run programs as this uid (Docker uses 10001) |
-| `CFIDE_PARALLEL_CASES` | 1 | Cases run at once; 1 gives the steadiest timings |
-| `CFIDE_OUTPUT_LIMIT_MB` | 64 | Output limit (OLE) |
+## Project layout
 
-## Security
+| Path | What it is |
+| --- | --- |
+| `src/App.tsx` | The page: problem bar, editor, test cases, verdicts |
+| `src/api.ts` | Problem storage and run entry points used by the page; the C++ language settings and starting template |
+| `src/storage.ts` | Saves problems and settings in IndexedDB |
+| `src/components/` | Editor, case cards, verdict strip, diff view |
+| `src/judge/runner.ts` | Compiles once, runs each case in its own worker, enforces limits, reports verdicts |
+| `src/judge/compile.worker.ts` | Runs Clang in a worker and loads the toolchain |
+| `src/judge/run.worker.ts` | Runs one test case and checks its output |
+| `src/judge/classify.ts` | Turns what a run observed into a verdict and a reason |
+| `src/judge/checkers.ts`, `diff.ts` | Compare modes and the mismatch diff |
+| `src/judge/stackcheck.ts` | Adds the stack-overflow check to compiled programs |
+| `src/judge/flags.ts`, `limits.ts`, `header.ts` | Compiler flags, stack and memory sizes, the stand-in `<bits/stdc++.h>` |
+| `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files; runs before `dev` and `build` |
+| `public/_headers` | Cloudflare rule that caches the compiler for a year |
+| `wrangler.toml` | Cloudflare Pages project name and output folder |
 
-The server compiles and runs whatever it's sent. The rlimit runner measures accurately but doesn't isolate the filesystem or network. It's built for running your own code on your own machine:
+## Not supported yet
 
-- It listens on localhost only.
-- It rejects requests with an unknown `Host` header, which blocks DNS rebinding.
-- It requires a custom header on every state-changing API call, so other websites open in your browser can't trigger runs.
-
-Don't expose it to a network.
-
-## Tests
-
-```sh
-cd backend && pip install -r requirements-dev.txt && python -m pytest -q
-```
-
-`tests/test_verdicts.py` is the golden corpus. Each program has a known verdict: AC, WA, CPU-bound TLE, sleeping TLE, touched-memory MLE, `bad_alloc` MLE, SIGSEGV/SIGFPE/SIGABRT/exit-code RE, 10⁶-deep recursion, OLE, the float checker, cancellation, sanitizer line numbers, and Python and Java verdicts.
-
-## Layout
-
-```
-backend/app/
-  __main__.py     starts one server on the UI port and the Companion port
-  main.py         HTTP API, SSE streams, Companion import, request guard
-  judge.py        compile cache, per-case run, verdict rules, run events
-  sandbox.py      prlimit + launcher + watchdog (wall/CPU/RSS/cancel)
-  cfide_exec.c    fork/exec/wait4 launcher that reports clean rusage
-  languages.py    language detection and Codeforces-style command lines
-  checkers.py     tokens / tokens_ci / float / lines / exact
-  diff.py         side-by-side window around the first mismatch
-  store.py        SQLite persistence
-frontend/src/
-  App.tsx         state, runs, autosave, layout
-  components/     CodeEditor (Monaco), VerdictStrip, CaseCard, DiffView
-```
-
-## Hosted, in-browser mode (free, no card)
-
-The frontend no longer calls the Python backend. Problems are stored in IndexedDB and C++ is compiled
-with Clang running as WebAssembly (`@yowasp/clang`) and run in a fresh Web Worker per case.
-
-```bash
-cd frontend
-npm install
-npm run dev        # copies the toolchain into public/clang/ on first run (~30 s), then starts Vite
-npm test           # checker/diff tests (ported from backend/tests/test_checkers.py) + stack-check tests
-                   # that compile real programs with the Node build of Clang (~15 s)
-npm run deploy     # build + `wrangler pages deploy dist` (Cloudflare Pages, free plan)
-```
-
-- `scripts/prepare-clang.mjs` stores the 74 MB compiler as gzip (`*.bin`, 21.6 MiB) because Cloudflare Pages
-  rejects any file over 25 MiB *uncompressed*; the compile worker gunzips it in the browser. `npm run deploy`
-  fetches Wrangler with `npx`, so it doesn't need to be installed.
-- Compiling uses `-flto=thin`. Without LTO, large global arrays made builds crawl (a 38 MiB array took 37 s,
-  95 MiB over 200 s), because Clang writes zero-filled globals into the object file byte by byte. Full `-flto`
-  fixes that too but lowered the deepest recursion that fits in the browser's stack by about a quarter.
-- Verdicts: TLE is wall time against limit × `time_allowance` (setting, default 2), timed from when the program
-  starts. Memory excludes the reserved stack. Global arrays larger than the memory limit give MLE.
-- Stack: programs get a stack of a quarter of the memory limit, capped at 64 MB (64 MB at the default 256 MB).
-  wasm-ld places the stack below the globals, so an overflow would wrap the stack pointer past address 0 and
-  write into the top of the 4 GiB address space, which crashed the whole tab in Chromium.
-  `src/judge/stackcheck.ts` rewrites the compiled module so that every write to the stack pointer is followed by
-  a sign check; on overflow the program stops with RE "stack overflow" instead.
-- Recursion depth: where the browser supports JSPI (`WebAssembly.promising`), `_start` runs on its own stack,
-  which raised simple recursion in Chromium from about 7,000 calls to about 13,000 (14,000 fails). Elsewhere the
-  program runs on the worker's own stack. Running out of that stack shows as RE "browser stack limit".
-- Stopping a run kills the compile worker; the compiled toolchain modules and unpacked headers are handed to the
-  next worker, so a recompile after Stop no longer downloads or recompiles Clang.
-- Program output is fully buffered, as it would be when a judge writes stdout to a file, and it is compared in
-  the run worker so large outputs don't freeze the page. Only the first 64 KB of output is kept for display, so
-  **Use as expected output** is disabled when the output was longer than that.
-- Limits of the browser runner: no `try`/`catch`, no `<ext/pb_ds>`, 32-bit `long`/`size_t`, writing through a
-  null pointer doesn't crash, C++ only.
-- The Python backend and Docker image are untouched; they become the GCC fallback in Phase 3.
+- Languages other than C++
+- Importing problems from Codeforces
+- Syncing problems between browsers or devices
+- Interactive problems
