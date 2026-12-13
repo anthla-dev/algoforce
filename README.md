@@ -72,9 +72,25 @@ curl -sI https://cf-ide.pages.dev/clang/22.0.0-git20695-13/llvm.core.wasm.bin
 
 The response should include `cache-control: public, max-age=31536000, immutable`. The folder name is the version of the `@yowasp/clang` package.
 
+### Deploying automatically from GitHub
+
+Every push to `main` runs `.github/workflows/deploy.yml` on GitHub Actions. It installs the dependencies, runs the tests, and deploys. If a test fails, nothing is deployed. Pushes that change only `README.md` or `LICENSE` don't deploy. To deploy by hand, open the repository's **Actions** tab, choose **Deploy**, then **Run workflow**.
+
+The workflow needs two repository secrets. Set them up once:
+
+1. In the Cloudflare dashboard, open **Account API tokens** and choose **Create Token**, then **Custom Token**. Give it the permission **Account → Cloudflare Pages → Edit**, create it, and copy the token.
+
+2. Print your account ID:
+
+   ```bash
+   npx wrangler@4 whoami
+   ```
+
+3. On GitHub, open the repository's **Settings → Secrets and variables → Actions** and add two repository secrets: `CLOUDFLARE_API_TOKEN` with the token, and `CLOUDFLARE_ACCOUNT_ID` with the account ID.
+
 ### Publishing changes
 
-Run `npm run deploy` again. It replaces the live site.
+Push to `main`, and the workflow deploys the change. Running `npm run deploy` on your own machine still works too.
 
 To check a change online first without touching the live site, upload it as a preview. Build it:
 
@@ -138,6 +154,10 @@ A case with no expected output is shown as **Ran** instead of AC or WA.
   - A program the rewriter can't handle runs unchecked.
 - **Recursion depth.** Where the browser supports JSPI (`WebAssembly.promising`), the program runs on its own stack. In Chromium this raised the limit from about 7,000 to about 13,000 simple calls.
 - **Output.** Standard output is presented to the program as a file, so it is buffered the way it is when a judge redirects output. Output is compared inside the worker that ran the program, so large outputs don't freeze the page.
+- **DOMPurify.** Monaco imports its own bundled copy of DOMPurify 3.4.17, which has two known `SAFE_FOR_TEMPLATES` bypasses.
+  - `overrides` in `package.json` raises Monaco's npm dependency to 3.5.1.
+  - The `use-npm-dompurify` plugin in `vite.config.ts` points Monaco's import of its bundled copy at that package, in both the build and the dev server.
+  - Remove both once Monaco ships DOMPurify 3.5.0 or later.
 - **Stop.** Stopping a run discards the compile worker. The already-loaded compiler is handed to the next worker, so compiling again doesn't download it again.
 
 ## Project layout
@@ -158,6 +178,7 @@ A case with no expected output is shown as **Ran** instead of AC or WA.
 | `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files; runs before `dev` and `build` |
 | `public/_headers` | Cloudflare rule that caches the compiler for a year |
 | `wrangler.toml` | Cloudflare Pages project name and output folder |
+| `.github/workflows/deploy.yml` | Tests and deploys every push to `main` |
 
 ## Not supported yet
 
