@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LIMITS } from '../judge/limits';
-import type { EditorPrefs, TabSize } from '../prefs';
+import { FONT_SIZE, type EditorPrefs, type TabSize } from '../prefs';
+import { DEFAULT_FONT_SIZE } from '../palette';
 import type { Checker, Problem } from '../types';
 
 const CHECKERS: { id: Checker; label: string }[] = [
@@ -57,9 +58,36 @@ interface Props {
   onPrefsChange: (patch: Partial<EditorPrefs>) => void;
   onEditTemplate: () => void;
   onClose: () => void;
+  problemIsDefault: boolean;
+  prefsAreDefault: boolean;
+  layoutIsDefault: boolean;
+  onResetProblem: () => void;
+  onResetEditor: () => void;
+  onResetLayout: () => void;
 }
 
-export function SettingsDialog({ open, problem, prefs, onProblemChange, onPrefsChange, onEditTemplate, onClose }: Props) {
+function GroupHead({ id, title, isDefault, onReset, what }: { id: string; title: string; isDefault: boolean; onReset: () => void; what: string }) {
+  return (
+    <div className="group-head">
+      <h3 id={id}>{title}</h3>
+      <button
+        type="button"
+        className="link-button"
+        onClick={onReset}
+        disabled={isDefault}
+        title={isDefault ? `The ${what} are already the defaults` : `Put the ${what} back to the defaults`}
+        aria-label={`Reset the ${what} to the defaults`}
+      >
+        Reset to defaults
+      </button>
+    </div>
+  );
+}
+
+export function SettingsDialog({
+  open, problem, prefs, onProblemChange, onPrefsChange, onEditTemplate, onClose,
+  problemIsDefault, prefsAreDefault, layoutIsDefault, onResetProblem, onResetEditor, onResetLayout,
+}: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -86,7 +114,7 @@ export function SettingsDialog({ open, problem, prefs, onProblemChange, onPrefsC
         </header>
 
         <section className="settings-group" aria-labelledby="settings-problem">
-          <h3 id="settings-problem">This problem</h3>
+          <GroupHead id="settings-problem" title="This problem" isDefault={problemIsDefault} onReset={onResetProblem} what="limits and output check" />
           <p className="settings-note">
             Saved in this browser with your code and cases. Time limit up to {LIMITS.maxTimeMs.toLocaleString()} ms,
             memory limit up to {LIMITS.maxMemoryMb} MB.
@@ -114,8 +142,8 @@ export function SettingsDialog({ open, problem, prefs, onProblemChange, onPrefsC
         </section>
 
         <section className="settings-group" aria-labelledby="settings-editor">
-          <h3 id="settings-editor">Editor</h3>
-          <p className="settings-note">Remembered in this browser.</p>
+          <GroupHead id="settings-editor" title="Editor" isDefault={prefsAreDefault} onReset={onResetEditor} what="editor settings" />
+          <p className="settings-note">Remembered in this browser. The defaults are VS Code’s.</p>
           <label className="check">
             <input type="checkbox" checked={prefs.autocomplete}
               onChange={(e) => onPrefsChange({ autocomplete: e.target.checked })} />
@@ -138,7 +166,8 @@ export function SettingsDialog({ open, problem, prefs, onProblemChange, onPrefsC
               ))}
             </div>
             <label htmlFor="set-font">Font size</label>
-            <NumberField id="set-font" value={prefs.fontSize} min={10} max={24} step={1} unit="px"
+            <NumberField id="set-font" value={prefs.fontSize} min={FONT_SIZE.min} max={FONT_SIZE.max} step={1}
+              unit={prefs.fontSize === DEFAULT_FONT_SIZE ? 'px, default' : 'px'}
               onCommit={(fontSize) => onPrefsChange({ fontSize })} />
             <span className="field-label">Starting template</span>
             <span className="field">
@@ -146,6 +175,14 @@ export function SettingsDialog({ open, problem, prefs, onProblemChange, onPrefsC
               <span className="unit">{prefs.template === null ? 'Default' : 'Custom'}</span>
             </span>
           </div>
+        </section>
+
+        <section className="settings-group" aria-labelledby="settings-layout">
+          <GroupHead id="settings-layout" title="Layout" isDefault={layoutIsDefault} onReset={onResetLayout} what="panel layout" />
+          <p className="settings-note">
+            Drag the Test cases, Output and Terminal tabs to move them between the left, right and bottom, or right-click a tab.
+            The arrow on each one folds it away.
+          </p>
         </section>
       </div>
     </dialog>

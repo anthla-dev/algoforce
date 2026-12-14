@@ -1,3 +1,5 @@
+import { DEFAULT_FONT_SIZE } from './palette';
+
 export type TabSize = 2 | 4;
 
 export interface EditorPrefs {
@@ -34,18 +36,34 @@ export function startPosition(code: string): { line: number; column: number } | 
   return i < 0 ? null : { line: i + 1, column: lines[i].length + 1 };
 }
 
+export const FONT_SIZE = { min: 10, max: 24 };
+
+export const defaultPrefs = (): EditorPrefs => ({
+  autocomplete: true,
+  autoClose: true,
+  fontSize: DEFAULT_FONT_SIZE,
+  tabSize: 4,
+  template: null,
+});
+
+export const isDefaultPrefs = (prefs: EditorPrefs) => {
+  const d = defaultPrefs();
+  return (Object.keys(d) as (keyof EditorPrefs)[]).every((k) => prefs[k] === d[k]);
+};
+
 export function loadPrefs(): EditorPrefs {
   let saved: Record<string, unknown> = {};
   try {
     const parsed = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     if (parsed && typeof parsed === 'object') saved = parsed;
   } catch {}
+  const d = defaultPrefs();
   const fontSize = Number(saved.fontSize);
   return {
-    autocomplete: typeof saved.autocomplete === 'boolean' ? saved.autocomplete : true,
-    autoClose: typeof saved.autoClose === 'boolean' ? saved.autoClose : true,
-    fontSize: Number.isInteger(fontSize) && fontSize >= 10 && fontSize <= 24 ? fontSize : 14,
-    tabSize: saved.tabSize === 2 ? 2 : 4,
+    autocomplete: typeof saved.autocomplete === 'boolean' ? saved.autocomplete : d.autocomplete,
+    autoClose: typeof saved.autoClose === 'boolean' ? saved.autoClose : d.autoClose,
+    fontSize: Number.isInteger(fontSize) && fontSize >= FONT_SIZE.min && fontSize <= FONT_SIZE.max ? fontSize : d.fontSize,
+    tabSize: saved.tabSize === 2 ? 2 : d.tabSize,
     template: typeof saved.template === 'string' && saved.template.length <= TEMPLATE_MAX_CHARS ? saved.template : null,
   };
 }

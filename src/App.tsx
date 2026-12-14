@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CLANG, STANDARDS, api, freshProblem, isFresh, languageName, newCaseId, streamRun } from './api';
+import { CLANG, STANDARDS, api, freshProblem, isFresh, languageName, newCaseId, standardLabel, streamRun } from './api';
 import { CaseCard } from './components/CaseCard';
 import { CodeEditor, type Reveal } from './components/CodeEditor';
 import { SettingsDialog } from './components/SettingsDialog';
 import { TemplateDialog } from './components/TemplateDialog';
-import { BottomPanel } from './components/BottomPanel';
+import { Icon } from './components/Icon';
+import { OutputView, problemCounts } from './components/OutputView';
+import { StatusBar } from './components/StatusBar';
+import { TerminalView } from './components/TerminalView';
+import { Workbench } from './components/Workbench';
 import { LIMITS } from './judge/limits';
-import { EDITOR_MIN_HEIGHT, PANEL_MIN_HEIGHT, loadLayout, saveLayout, type Layout } from './layout';
-import { defaultTemplate, loadPrefs, savePrefs, startPosition, startingCode, type EditorPrefs } from './prefs';
+import { areaOf, defaultLayout, loadLayout, reveal, saveLayout, sameLayout, setArea, type Layout, type ViewId } from './layout';
+import { defaultPrefs, defaultTemplate, isDefaultPrefs, loadPrefs, savePrefs, startPosition, startingCode, type EditorPrefs } from './prefs';
 import { createSaver, restoreProblem, savedAt, type SaveStatus, type Workspace } from './storage';
 import { CPP } from './theme';
-import { forgetPrograms, type Bridge } from './terminal/session';
+import * as session from './terminal/session';
 import { VerdictStrip } from './components/VerdictStrip';
 import type { CaseState, CompileEvent, Diagnostic, DoneEvent, Problem, RunEvent, RunPhase, Standard, TestCase } from './types';
 import { modKey } from './verdicts';
@@ -56,10 +60,8 @@ export default function App({ workspace }: { workspace: Workspace }) {
   const [runError, setRunError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
-  const [split, setSplit] = useState(56);
   const [layout, setLayout] = useState<Layout>(loadLayout);
-  const [focusTerminal, setFocusTerminal] = useState(0);
-  const [reveal, setReveal] = useState<Reveal | null>(() =>
+  const [editorReveal, setReveal] = useState<Reveal | null>(() =>
     problem.source === startingCode(prefs) ? startReveal(problem.source) : null);
 
   const problemRef = useRef(problem);
@@ -70,8 +72,8 @@ export default function App({ workspace }: { workspace: Workspace }) {
   casesRef.current = cases;
   const activeRun = useRef<{ id: string; close: () => void } | null>(null);
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
-  const mainRef = useRef<HTMLDivElement>(null);
-  const leftRef = useRef<HTMLDivElement>(null);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
 
   const commit = useCallback((next: Problem) => {
     problemRef.current = next;
@@ -98,7 +100,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
     resetRun();
     const next = freshProblem(startingCode(prefsRef.current));
     commit(next);
-    forgetPrograms();
+    session.forgetPrograms();
     setReveal(startReveal(next.source));
   };
 
@@ -117,7 +119,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
     switch (ev.type) {
       case 'compile':
         setCompile(ev);
-        if (!ev.ok) setLayout((l) => ({ ...l, panelOpen: true, panelTab: 'output' }));
+        if (!ev.ok) setLayout((l) => reveal(l, 'output'));
         if (ev.ok) setPhase('running');
         break;
       case 'case_start':
@@ -171,6 +173,8 @@ export default function App({ workspace }: { workspace: Workspace }) {
     setSummary(null);
     setRunError(null);
     setPhase('compiling');
+    // Like VS Code's testing.openTesting default, starting a run shows the results.
+    setLayout((l) => reveal(l, 'cases'));
     setRunIds(tests.map((t) => t.id));
     setCases((prev) => {
       const next = { ...prev };
@@ -204,20 +208,13 @@ export default function App({ workspace }: { workspace: Workspace }) {
     if (activeRun.current) api.cancelRun(activeRun.current.id).catch(() => {});
   }, []);
 
-  const updateLayout = useCallback((patch: Partial<Layout>) => setLayout((l) => ({ ...l, ...patch })), []);
-
   useEffect(() => saveLayout(layout), [layout]);
 
   useEffect(() => {
     if (workspace.fromBackup) saver.schedule(problemRef.current);
   }, [workspace, saver]);
 
-  const panelMaxHeight = useCallback(() => {
-    const left = leftRef.current?.getBoundingClientRect().height ?? 600;
-    return Math.max(PANEL_MIN_HEIGHT, left - EDITOR_MIN_HEIGHT);
-  }, []);
-
-  const bridge = useMemo<Bridge>(() => ({
+  const bridge = useMemo<session.Bridge>(() => ({
     source: () => problemRef.current.source,
     std: () => problemRef.current.std,
     memoryMb: () => problemRef.current.memory_limit_mb,
@@ -232,15 +229,28 @@ export default function App({ workspace }: { workspace: Workspace }) {
 
   const jumpTo = useCallback((line: number) => setReveal({ line, nonce: Date.now() }), []);
 
+  const focusTerminal = useCallback(() => {
+    void session.start(bridge, prefsRef.current.fontSize).then(() => requestAnimationFrame(() => {
+      session.fit();
+      session.focus();
+    }));
+  }, [bridge]);
+
+  const showView = useCallback((view: ViewId) => {
+    setLayout((l) => reveal(l, view));
+    if (view === 'terminal') focusTerminal();
+  }, [focusTerminal]);
+
+  const resetLayout = useCallback(() => setLayout(defaultLayout()), []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote' && !document.querySelector('dialog[open]')) {
         e.preventDefault();
-        setLayout((l) => {
-          if (l.panelOpen && l.panelTab === 'terminal') return { ...l, panelOpen: false };
-          setFocusTerminal(Date.now());
-          return { ...l, panelOpen: true, panelTab: 'terminal' };
-        });
+        const l = layoutRef.current;
+        const id = areaOf(l, 'terminal');
+        if (l[id].open && l[id].active === 'terminal') setLayout(setArea(l, id, { open: false }));
+        else showView('terminal');
         return;
       }
       if (!(e.metaKey || e.ctrlKey) || document.querySelector('dialog[open]')) return;
@@ -254,7 +264,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [run, download]);
+  }, [run, download, showView]);
 
   const updateCase = (id: string, patch: Partial<TestCase>) =>
     update({ tests: problemRef.current.tests.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
@@ -293,6 +303,20 @@ export default function App({ workspace }: { workspace: Workspace }) {
 
   useEffect(() => savePrefs(prefs), [prefs]);
 
+  const resetEditorSettings = () => {
+    if (prefsRef.current.template !== null && !confirm('Reset the editor settings? Your custom template is replaced by the default one.')) return;
+    updatePrefs(defaultPrefs());
+  };
+
+  const defaults = freshProblem('');
+  const problemSettingsAreDefault = (['time_limit_ms', 'memory_limit_mb', 'checker', 'eps'] as const).every((k) => problem[k] === defaults[k]);
+  const resetProblemSettings = () => update({
+    time_limit_ms: defaults.time_limit_ms,
+    memory_limit_mb: defaults.memory_limit_mb,
+    checker: defaults.checker,
+    eps: defaults.eps,
+  });
+
   useEffect(() => {
     const onHidden = () => {
       if (document.visibilityState === 'hidden') saver.hide();
@@ -305,19 +329,6 @@ export default function App({ workspace }: { workspace: Workspace }) {
       saver.flush();
     };
   }, [saver]);
-
-  const startDrag = (e: React.PointerEvent) => {
-    e.preventDefault();
-    const rect = mainRef.current!.getBoundingClientRect();
-    const move = (ev: PointerEvent) =>
-      setSplit(Math.min(75, Math.max(30, ((ev.clientX - rect.left) / rect.width) * 100)));
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
 
   const markers = useMemo<Diagnostic[]>(() => {
     const out = [...(compile?.diagnostics ?? [])];
@@ -333,11 +344,85 @@ export default function App({ workspace }: { workspace: Workspace }) {
   const compileSummary = compile && !compile.ok
     ? (firstError ? `Line ${firstError.line}: ${firstError.message}` : compile.reason)
     : null;
+  const { errors, warnings } = problemCounts(compile);
+
+  const renderView = (view: ViewId, visible: boolean) => {
+    if (view === 'output') return <OutputView compile={compile} onJump={jumpTo} />;
+    if (view === 'terminal') return <TerminalView visible={visible} fontSize={prefs.fontSize} bridge={bridge} />;
+    return (
+      <>
+        <VerdictStrip
+          tests={problem.tests}
+          cases={cases}
+          runIds={runIds}
+          phase={phase}
+          summary={summary}
+          compileReason={compileSummary}
+          languageName={languageName(problem.std)}
+          error={runError}
+        />
+        <div className="cases">
+          {problem.tests.map((t, i) => (
+            <CaseCard
+              key={t.id}
+              ref={(el) => { cardRefs.current[t.id] = el; }}
+              index={i}
+              test={t}
+              state={cases[t.id]}
+              canRemove={problem.tests.length > 1}
+              onChange={(patch) => updateCase(t.id, patch)}
+              onRemove={() => removeCase(t.id)}
+              onRun={() => run(t.id)}
+              onUseOutput={() => copyOutputToExpected(t.id)}
+            />
+          ))}
+          <div className="cases-foot">
+            <button
+              type="button"
+              className="ghost"
+              onClick={addCase}
+              disabled={problem.tests.length >= LIMITS.maxCases}
+              title={problem.tests.length >= LIMITS.maxCases ? `A problem can have at most ${LIMITS.maxCases} cases` : undefined}
+            >
+              Add case
+            </button>
+          </div>
+        </div>
+      </>
+    );
+  };
+
+  const viewActions = (view: ViewId) => {
+    if (view === 'terminal') {
+      return (
+        <button type="button" className="area-action" onClick={session.clear} title="Clear" aria-label="Clear the terminal">
+          <Icon name="clear-all" />
+        </button>
+      );
+    }
+    if (view === 'cases') {
+      return (
+        <button type="button" className="area-action" onClick={addCase} disabled={problem.tests.length >= LIMITS.maxCases} title="New test case" aria-label="New test case">
+          <Icon name="add" />
+        </button>
+      );
+    }
+    return null;
+  };
+
+  const badge = (view: ViewId) => view === 'output' && errors + warnings > 0 && (
+    <span className={`panel-count ${errors ? 'error' : 'warning'}`} aria-label={`${errors + warnings} ${errors ? 'problems' : 'warnings'}`}>
+      {errors + warnings}
+    </span>
+  );
+
   return (
     <div className="app">
-      <header className="bar">
-        <div className="bar-problem">
-          <button type="button" className="ghost" onClick={newProblem}>New problem</button>
+      <header className="titlebar">
+        <div className="title-group">
+          <button type="button" className="tb-button" onClick={newProblem} title="Start a new problem">
+            <Icon name="new-file" />New problem
+          </button>
           <input
             className="name"
             aria-label="Problem name"
@@ -356,95 +441,67 @@ export default function App({ workspace }: { workspace: Workspace }) {
           </select>
           {saveStatus !== 'saved' && (
             <span className="save-warning" role="status" title={NOT_SAVED[saveStatus].detail}>
-              {NOT_SAVED[saveStatus].label}
+              <Icon name="warning" />{NOT_SAVED[saveStatus].label}
             </span>
           )}
         </div>
 
-        <div className="bar-actions">
-          <button type="button" className="ghost" onClick={download} title={`Downloads ${fileName(problem.name)} (${modKey}+S)`}>
-            Download .cpp
+        <div className="title-group">
+          <button type="button" className="tb-button" onClick={download} title={`Downloads ${fileName(problem.name)} (${modKey}+S)`}>
+            <Icon name="desktop-download" />Download .cpp
           </button>
-          <button type="button" className="ghost" onClick={() => setSettingsOpen(true)}>Settings</button>
+          <button type="button" className="tb-button" onClick={() => setSettingsOpen(true)}>
+            <Icon name="gear" />Settings
+          </button>
           {busy ? (
-            <button type="button" className="run stop" onClick={stop}>Stop</button>
+            <button type="button" className="run stop" onClick={stop}><Icon name="debug-stop" />Stop</button>
           ) : (
             <button type="button" className="run" onClick={() => run('all')} title={`${modKey}+Enter`}>
-              Run all cases
+              <Icon name="play" />Run all cases
             </button>
           )}
         </div>
       </header>
 
-      <div className="main" ref={mainRef} style={{ gridTemplateColumns: `${split}% 6px 1fr` }}>
-        <div className="left" ref={leftRef}>
-          <div className="editor">
-            <CodeEditor
-              path="main.cpp"
-              language={CPP}
-              value={problem.source}
-              markers={markers}
-              onChange={(source) => update({ source })}
-              onRun={(mode) => run(mode)}
-              onDownload={download}
-              revealLine={reveal}
-              prefs={prefs}
-            />
-          </div>
-          <BottomPanel
-            compile={compile}
-            onJump={jumpTo}
-            layout={layout}
-            onLayout={updateLayout}
-            maxHeight={panelMaxHeight}
-            fontSize={prefs.fontSize}
-            bridge={bridge}
-            focusNonce={focusTerminal}
+      <Workbench
+        layout={layout}
+        onLayout={setLayout}
+        onResetLayout={resetLayout}
+        onShowView={showView}
+        renderView={renderView}
+        actions={viewActions}
+        badge={badge}
+        fileName="main.cpp"
+        editor={(
+          <CodeEditor
+            path="main.cpp"
+            language={CPP}
+            value={problem.source}
+            markers={markers}
+            onChange={(source) => update({ source })}
+            onRun={(mode) => run(mode)}
+            onDownload={download}
+            revealLine={editorReveal}
+            prefs={prefs}
+            trackCursor
           />
-        </div>
+        )}
+      />
 
-        <div className="divider" onPointerDown={startDrag} role="separator" aria-orientation="vertical" aria-label="Resize panels" />
+      <StatusBar
+        compile={compile}
+        phase={phase}
+        summary={summary}
+        runError={runError}
+        runIds={runIds}
+        cases={cases}
+        caseNumber={(id) => problem.tests.findIndex((t) => t.id === id) + 1}
+        language={standardLabel(problem.std)}
+        tabSize={prefs.tabSize}
+        onShowOutput={() => showView('output')}
+        onShowCases={() => showView('cases')}
+      />
 
-        <aside className="right">
-          <VerdictStrip
-            tests={problem.tests}
-            cases={cases}
-            runIds={runIds}
-            phase={phase}
-            summary={summary}
-            compileReason={compileSummary}
-            languageName={languageName(problem.std)}
-            error={runError}
-          />
-          <div className="cases">
-            {problem.tests.map((t, i) => (
-              <CaseCard
-                key={t.id}
-                ref={(el) => { cardRefs.current[t.id] = el; }}
-                index={i}
-                test={t}
-                state={cases[t.id]}
-                canRemove={problem.tests.length > 1}
-                onChange={(patch) => updateCase(t.id, patch)}
-                onRemove={() => removeCase(t.id)}
-                onRun={() => run(t.id)}
-                onUseOutput={() => copyOutputToExpected(t.id)}
-              />
-            ))}
-            <div className="cases-foot">
-              <button
-                type="button"
-                className="ghost"
-                onClick={addCase}
-                disabled={problem.tests.length >= LIMITS.maxCases}
-                title={problem.tests.length >= LIMITS.maxCases ? `A problem can have at most ${LIMITS.maxCases} cases` : undefined}
-              >
-                Add case
-              </button>
-            </div>
-          </div>
-        </aside>
-      </div>
       <SettingsDialog
         open={settingsOpen}
         problem={problem}
@@ -453,6 +510,12 @@ export default function App({ workspace }: { workspace: Workspace }) {
         onPrefsChange={updatePrefs}
         onEditTemplate={() => setTemplateOpen(true)}
         onClose={() => setSettingsOpen(false)}
+        problemIsDefault={problemSettingsAreDefault}
+        prefsAreDefault={isDefaultPrefs(prefs)}
+        layoutIsDefault={sameLayout(layout, defaultLayout())}
+        onResetProblem={resetProblemSettings}
+        onResetEditor={resetEditorSettings}
+        onResetLayout={resetLayout}
       />
       <TemplateDialog
         open={templateOpen}

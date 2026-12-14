@@ -2,7 +2,7 @@
 
 A browser IDE for Codeforces-style problems. Write C++ next to your test cases, press Run, and get a verdict for each case (AC, WA, TLE, MLE, RE, OLE, CE) with run time, memory, and a diff around the first mismatch.
 
-Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and your code and test cases are saved in the browser, so a reload picks up where you left off. Under the editor, a panel holds the compiler output and a contest terminal where you compile with your own `g++` flags and run the program on input you type or keep in files. The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
+Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and your code and test cases are saved in the browser, so a reload picks up where you left off. The page looks like VS Code 1.150 with its default Dark 2026 theme: the same editor font, syntax colours and layout, with the test cases, the compiler output and a contest terminal in tabs you can drag wherever you like. The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
 
 Live site: https://algoforce.pages.dev
 
@@ -13,23 +13,29 @@ Live site: https://algoforce.pages.dev
 | Run every case | Ctrl/⌘ + Enter |
 | Rerun only the cases that didn't pass | Ctrl/⌘ + Shift + Enter |
 | Download the code as a `.cpp` file | Ctrl/⌘ + S |
-| Open the terminal, or hide the panel | Ctrl + ` |
+| Open the terminal, or fold away the area it's in | Ctrl + ` |
 
 - **C++23 or C++20:** pick the standard from the menu next to the problem name. New problems start with C++23, and the choice is saved with the problem.
 - **Leave Expected output empty** to just run a case. It shows as "Ran without a check", and **Use as expected output** copies the program's output into the case. The button is turned off when the output was longer than 64 KB, because only the first 64 KB is kept.
-- **Settings** (top right) holds two kinds of options:
-  - for the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact). These are saved with the problem;
-  - for the editor: autocomplete suggestions, automatic closing of brackets and quotes, tab size (2 or 4 spaces), font size, and the starting template. **Edit template** opens a window where you can change the code new problems start with, then **Save** it or **Restore default**. These are remembered in this browser.
+- **Settings** (top right) holds three kinds of options. Each group has **Reset to defaults**, which is greyed out when nothing in it has changed.
+  - For the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact). These are saved with the problem. Resetting them leaves the code, the cases and the name alone.
+  - For the editor: autocomplete suggestions, automatic closing of brackets and quotes, tab size (2 or 4 spaces), font size, and the starting template. **Edit template** opens a window where you can change the code new problems start with, then **Save** it or **Restore default**. These are remembered in this browser. Resetting asks first if you have a custom template.
+  - The layout: **Reset to defaults** puts the test cases back on the right and the output and terminal at the bottom.
 - **Download .cpp** saves the editor's code as a file named after the problem, or `solution.cpp` if it has no name, ready to submit.
 - **New problem** clears the code, the cases and the problem's settings. If there is anything to lose, it asks first.
 - **Your work is saved in this browser.** The code, the cases, the problem's name and its settings are saved as you type, and come back when you reload or reopen the site. Run results aren't kept, so run again after a reload.
   - Saved work stays in this browser on this device. Clearing the site's data, or browsing in a private window and closing it, deletes it.
   - If the site is open in two tabs, the tab you changed last is what's saved.
   - If the browser won't let the site store data, or storage is full, the bar shows **Not saved** next to the problem name. Hover over it for the reason, and download your code before you leave.
-- **The panel under the editor** has two tabs, like VS Code's:
-  - **Output** shows what the compiler said during the last **Run**. Click a message to jump to its line. A count on the tab shows how many warnings or errors there are. If the code doesn't compile, the panel switches to Output by itself.
-  - **Terminal** is for compiling with your own warning flags and testing on your own input, apart from the cases on the right.
-  - Drag the panel's top edge to resize it. Ctrl + ` opens the terminal, and pressing it again hides the panel.
+- **Views and layout.** Besides the editor there are three views, each a tab:
+  - **Test cases** holds the verdict and the cases. Pressing **Run** shows it, as VS Code shows test results when a run starts.
+  - **Output** shows what the compiler said during the last **Run**. Click a message to jump to its line. A count on the tab shows how many warnings or errors there are. If the code doesn't compile, Output is shown by itself.
+  - **Terminal** is for compiling with your own warning flags and testing on your own input, apart from the cases.
+  - **Moving views.** Drag a tab onto another tab to put it there, or within its own row to reorder. Drag it near the left, right or bottom edge of the editor to open it in that side bar or panel. You can also right-click a tab and choose where to move it. The terminal keeps everything on it when it moves.
+  - **Folding.** The arrow at the right of each tab row folds that area away: the bottom panel folds down to its tabs, and a side bar folds to a strip of icons. Click an icon to open it again. Dragging an edge resizes an area, and dragging it most of the way closed folds it.
+  - Ctrl + ` shows the terminal wherever it is, and pressing it again folds that area. The layout is remembered in this browser.
+- **The status bar** at the bottom shows the compiler's error and warning counts and the last result. Click either to show its view. On the right are the cursor's line and column, the tab size and the C++ standard.
+- **Looks like VS Code.** The colours are VS Code's Dark 2026 theme, and the syntax colours match what VS Code shows for C++ with the C/C++ extension. The editor uses VS Code's default font for your system (Consolas on Windows, Menlo on macOS, Droid Sans Mono on Linux) at its default size (14 px, or 12 px on macOS) and line height, with the same gutter, breadcrumbs and sticky scroll. The terminal uses the same font.
 - **Terminal commands.** The editor's code is the file `main.cpp`. Type `help` in the terminal for a summary.
   - `g++ main.cpp -o main -O2 -Wall -Wextra -Wconversion ...` compiles with your flags. `gcc`, `c++` and `clang++` work too. Without `-std=`, it uses the standard picked next to the problem name. It compiles with the same in-browser Clang as **Run**, so:
     - GCC-only warnings (`-Wlogical-op`, `-Wduplicated-cond`) are skipped without complaint, and `-Wshift-overflow=2` becomes `-Wshift-overflow`;
@@ -215,12 +221,13 @@ Every program runs in a background worker that is shut down when its case ends, 
 | --- | --- |
 | `src/App.tsx` | The page: problem bar, editor, test cases, verdicts |
 | `src/api.ts` | The C++ language settings, the starting template and a fresh problem; run entry points used by the page |
-| `src/components/` | Editor, case cards, verdict card, diff view, the Output/Terminal panel, settings and template windows |
+| `src/components/` | Editor card with tab and breadcrumbs, the draggable view areas (`Workbench`, `Area`), the Test cases, Output and Terminal views, case cards, verdict card, diff view, status bar, settings and template windows |
 | `src/prefs.ts` | Editor settings and the starting template, saved in this browser |
-| `src/palette.ts` | VS Code's Dark Modern colours, shared by the page, the editor and the terminal |
-| `src/theme.ts` | The editor's colour theme (Dark Modern with Dark+ syntax colours) and a C++ highlighter that also marks function calls and standard types |
+| `src/palette.ts` | VS Code's Dark 2026 colours and its default editor font, size and line height for each system |
+| `src/theme.ts` | The editor's colour theme and a C++ highlighter that colours code the way VS Code does with the C/C++ extension: function calls, types, stream operators and macros |
+| `src/symbols.ts`, `src/cursor.ts` | The function or type around the cursor for the breadcrumbs, and the cursor position for the status bar |
 | `src/storage.ts` | Saves the open problem (code, cases, settings) in this browser's IndexedDB and restores it on load |
-| `src/layout.ts` | The bottom panel's size, open tab and whether it's open, saved in this browser |
+| `src/layout.ts` | Which views are in the left, right and bottom areas, their order, sizes and whether they're folded, saved in this browser |
 | `src/terminal/` | The contest terminal: command parsing, `g++` flags, line editing, and running programs |
 | `src/judge/runner.ts` | Compiles once, runs each case in its own worker, enforces limits, reports verdicts |
 | `src/judge/compile.worker.ts` | Runs Clang in a worker and loads the toolchain |

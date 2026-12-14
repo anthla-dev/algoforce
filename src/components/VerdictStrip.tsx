@@ -32,13 +32,16 @@ function headline({ tests, cases, runIds, phase, summary, compileReason, languag
   return { tone: 'idle', title: 'Not run yet', sub: `${modKey}+Enter runs every case. ${modKey}+Shift+Enter reruns the ones that failed.` };
 }
 
+// Joins the last two words so a line never ends with one word on its own, even where text-wrap: pretty isn't supported.
+const keepLastWordsTogether = (text: string) => text.replace(/ (\S+)$/, '\u00a0$1');
+
 export function VerdictStrip(props: Props) {
   const h = headline(props);
   return (
     <div className="strip-wrap">
       <div className={`strip tone-${h.tone}`} aria-live="polite">
         <h2>{h.title}</h2>
-        <p>{h.sub}</p>
+        <p>{keepLastWordsTogether(h.sub)}</p>
       </div>
     </div>
   );

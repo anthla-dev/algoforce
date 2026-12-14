@@ -1,11 +1,9 @@
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
-import { TERMINAL_THEME } from '../palette';
+import { MONO_FONT, TERMINAL_THEME } from '../palette';
 import { Shell, type ShellHost } from './shell';
 
 export type Bridge = Omit<ShellHost, 'write' | 'cols' | 'clearScreen'>;
-
-const FONT = "'JetBrains Mono Variable', ui-monospace, monospace";
 
 let host: HTMLDivElement | null = null;
 let term: Terminal | null = null;
@@ -28,7 +26,19 @@ export function start(bridge: Bridge, fontSize: number): Promise<void> {
       import('@xterm/addon-fit'),
       import('@xterm/xterm/css/xterm.css'),
     ]);
-    const t = new Terminal({ fontFamily: FONT, fontSize, cursorBlink: true, convertEol: true, scrollback: 5000, theme: TERMINAL_THEME });
+    // VS Code's terminal defaults: the editor's font, no blinking, a block cursor and a 4.5 minimum contrast ratio.
+    const t = new Terminal({
+      fontFamily: MONO_FONT,
+      fontSize,
+      lineHeight: 1,
+      cursorBlink: false,
+      cursorStyle: 'block',
+      cursorInactiveStyle: 'outline',
+      minimumContrastRatio: 4.5,
+      convertEol: true,
+      scrollback: 5000,
+      theme: TERMINAL_THEME,
+    });
     fitAddon = new FitAddon();
     t.loadAddon(fitAddon);
     t.attachCustomKeyEventHandler((e) => !(e.ctrlKey && e.code === 'Backquote'));

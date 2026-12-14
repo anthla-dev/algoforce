@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
+import { editor as monacoEditor } from 'monaco-editor';
 import type { Diagnostic } from '../types';
 import type { EditorPrefs } from '../prefs';
 import { EDITOR_THEME } from '../theme';
+import { MONO_FONT, lineHeightFor } from '../palette';
+import { setCursor } from '../cursor';
+import { enclosingScopes } from '../symbols';
 
 interface Props {
   path: string;
@@ -15,6 +19,7 @@ interface Props {
   onDownload: () => void;
   revealLine: Reveal | null;
   prefs: EditorPrefs;
+  trackCursor?: boolean;
 }
 
 export interface Reveal {
@@ -35,25 +40,61 @@ function reveal(editor: Monaco.editor.IStandaloneCodeEditor, at: Reveal, focus =
   if (focus) editor.focus();
 }
 
+// The editor can mount before its container has its final size (it was 5 px tall in some loads). Revealing a line then
+// scrolls as if the window were a few pixels tall, and with scrollBeyondLastLine the editor stays scrolled past the top.
+// So the first reveal waits until there's room for a few lines, or gives up waiting after a second.
+const MonacoEditorOption = monacoEditor.EditorOption;
+
+function whenSized(editor: Monaco.editor.IStandaloneCodeEditor, fn: () => void) {
+  const roomy = (height: number) => height >= 3 * editor.getOption(MonacoEditorOption.lineHeight);
+  if (roomy(editor.getLayoutInfo().height)) return fn();
+  let done = false;
+  const run = () => {
+    if (done) return;
+    done = true;
+    sub.dispose();
+    clearTimeout(timer);
+    fn();
+  };
+  const sub = editor.onDidLayoutChange((info) => roomy(info.height) && run());
+  const timer = setTimeout(run, 1000);
+}
+
 export function editorOptions(prefs: EditorPrefs, inDialog: boolean): Monaco.editor.IStandaloneEditorConstructionOptions {
   const suggest = prefs.autocomplete;
   const closing = prefs.autoClose ? 'languageDefined' : 'never';
+  // VS Code's own editor defaults, so the code looks the same as it does there.
   return {
-    fontFamily: "'JetBrains Mono Variable', ui-monospace, monospace",
+    fontFamily: MONO_FONT,
     fontSize: prefs.fontSize,
-    lineHeight: Math.round(prefs.fontSize * 1.5),
+    lineHeight: lineHeightFor(prefs.fontSize),
+    fontWeight: 'normal',
+    letterSpacing: 0,
+    fontLigatures: false,
     tabSize: prefs.tabSize,
     insertSpaces: true,
     detectIndentation: false,
+    glyphMargin: !inDialog,
+    folding: true,
+    showFoldingControls: 'mouseover',
+    // VS Code's text editors override Monaco's default of 5.
+    lineNumbersMinChars: 3,
+    overviewRulerLanes: 3,
+    lineDecorationsWidth: 10,
     minimap: { enabled: false },
-    scrollBeyondLastLine: false,
+    stickyScroll: { enabled: !inDialog },
+    scrollBeyondLastLine: !inDialog,
     automaticLayout: true,
-    padding: { top: 12, bottom: 12 },
+    padding: { top: 0, bottom: 0 },
     renderLineHighlight: 'line',
+    renderWhitespace: 'selection',
     bracketPairColorization: { enabled: true },
-    scrollbar: { useShadows: false },
-    overviewRulerBorder: false,
-    smoothScrolling: true,
+    guides: { indentation: true, bracketPairs: false },
+    cursorBlinking: 'blink',
+    cursorStyle: 'line',
+    scrollbar: { useShadows: false, verticalScrollbarSize: 14, horizontalScrollbarSize: 10 },
+    overviewRulerBorder: true,
+    smoothScrolling: false,
     fixedOverflowWidgets: !inDialog,
     quickSuggestions: suggest ? { other: 'on', comments: 'off', strings: 'off' } : false,
     suggestOnTriggerCharacters: suggest,
@@ -69,7 +110,7 @@ export function editorOptions(prefs: EditorPrefs, inDialog: boolean): Monaco.edi
 export const applyIndent = (editor: Monaco.editor.IStandaloneCodeEditor | null, tabSize: number) =>
   editor?.getModel()?.updateOptions({ tabSize, indentSize: tabSize, insertSpaces: true });
 
-export function CodeEditor({ path, language, value, markers, onChange, onRun, onDownload, revealLine, prefs }: Props) {
+export function CodeEditor({ path, language, value, markers, onChange, onRun, onDownload, revealLine, prefs, trackCursor = false }: Props) {
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
   const handlers = useRef({ onRun, onDownload });
@@ -88,8 +129,26 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
     editor.addCommand(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter, () => handlers.current.onRun('failing'), 'algoforceMainEditor');
     editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => handlers.current.onDownload(), 'algoforceMainEditor');
     applyIndent(editor, prefsRef.current.tabSize);
-    if (revealRef.current) reveal(editor, revealRef.current, nothingFocused());
-    else if (nothingFocused()) editor.focus();
+    if (trackCursor) {
+      let frame = 0;
+      const report = () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          const model = editor.getModel();
+          const pos = editor.getPosition();
+          if (!model || !pos) return;
+          const selected = editor.getSelections()?.reduce((n, sel) => n + model.getValueLengthInRange(sel), 0) ?? 0;
+          setCursor({ line: pos.lineNumber, column: pos.column, selected, scopes: enclosingScopes(model.getValue(), model.getOffsetAt(pos)) });
+        });
+      };
+      editor.onDidChangeCursorSelection(report);
+      editor.onDidChangeModelContent(report);
+      report();
+    }
+    whenSized(editor, () => {
+      if (revealRef.current) reveal(editor, revealRef.current, nothingFocused());
+      else if (nothingFocused()) editor.focus();
+    });
   };
 
   useEffect(() => {
@@ -116,7 +175,8 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
   }, [markers, path]);
 
   useEffect(() => {
-    if (editorRef.current && revealLine) reveal(editorRef.current, revealLine);
+    const editor = editorRef.current;
+    if (editor && revealLine) whenSized(editor, () => reveal(editor, revealLine));
   }, [revealLine]);
 
   const options = useMemo(() => editorOptions(prefs, false), [prefs]);
