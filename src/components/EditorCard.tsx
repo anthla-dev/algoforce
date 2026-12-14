@@ -43,7 +43,6 @@ function Breadcrumbs({ fileName }: { fileName: string }) {
   );
 }
 
-// Where a dragged view lands when it's dropped near an edge of the editor.
 function edgeAt(e: DragEvent<HTMLElement>): AreaId | null {
   const r = e.currentTarget.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width;

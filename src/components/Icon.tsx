@@ -1,4 +1,3 @@
-// VS Code's codicons, drawn with the codicon font that ships with Monaco.
 const GLYPHS = {
   add: 0xea60,
   beaker: 0xea79,
@@ -39,7 +38,6 @@ export function Icon({ name, className = '' }: { name: IconName; className?: str
   );
 }
 
-/** The C++ file icon from VS Code's default Seti file icon theme: a heavy C with two plus signs. */
 export function CppIcon() {
   return (
     <svg className="file-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">

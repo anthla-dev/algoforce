@@ -20,7 +20,6 @@ function rowsFor(text: string | null) {
   return Math.min(10, Math.max(2, lines));
 }
 
-/** Shown once a field is big enough that its size matters, and says so when a paste was cut at the limit. */
 function SizeNote({ text }: { text: string }) {
   if (text.length < 1024 * 1024) return null;
   const mb = (text.length / 1048576).toFixed(1);

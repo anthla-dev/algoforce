@@ -41,9 +41,6 @@ function reveal(editor: Monaco.editor.IStandaloneCodeEditor, at: Reveal, focus =
   if (focus) editor.focus();
 }
 
-// The editor can mount before its container has its final size (it was 5 px tall in some loads). Revealing a line then
-// scrolls as if the window were a few pixels tall, and with scrollBeyondLastLine the editor stays scrolled past the top.
-// So the first reveal waits until there's room for a few lines, or gives up waiting after a second.
 const MonacoEditorOption = monacoEditor.EditorOption;
 
 function whenSized(editor: Monaco.editor.IStandaloneCodeEditor, fn: () => void) {
@@ -64,7 +61,6 @@ function whenSized(editor: Monaco.editor.IStandaloneCodeEditor, fn: () => void) 
 export function editorOptions(prefs: EditorPrefs, inDialog: boolean): Monaco.editor.IStandaloneEditorConstructionOptions {
   const suggest = prefs.autocomplete;
   const closing = prefs.autoClose ? 'languageDefined' : 'never';
-  // VS Code's own editor defaults, so the code looks the same as it does there.
   return {
     fontFamily: MONO_FONT,
     fontSize: prefs.fontSize,
@@ -78,7 +74,6 @@ export function editorOptions(prefs: EditorPrefs, inDialog: boolean): Monaco.edi
     glyphMargin: !inDialog,
     folding: true,
     showFoldingControls: 'mouseover',
-    // VS Code's text editors override Monaco's default of 5.
     lineNumbersMinChars: 3,
     overviewRulerLanes: 3,
     lineDecorationsWidth: 10,
@@ -183,7 +178,6 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
   }, [revealLine]);
 
   useEffect(() => {
-    // Don't take the focus from a tab that is being renamed (a double-click's first click asks for the focus too).
     if (focusRequest) requestAnimationFrame(() => document.activeElement?.closest('.rename') || editorRef.current?.focus());
   }, [focusRequest]);
 

@@ -106,7 +106,7 @@ Run each command from the repository folder, one at a time.
 
 ### Checking a deploy
 
-Open the site and press Run. The first Run downloads about 26 MB of compiler, and later visits load it from the browser's cache. To confirm the cache rule is active:
+Open the site and press Run. The first Run downloads about 26 MB of compiler, then 16 MB (C++20) or 18 MB (C++23) of precompiled header. Later visits load both from the browser's cache. To confirm the cache rule is active:
 
 ```bash
 curl -sI https://algoforce.pages.dev/clang/22.0.0-git20695-13/llvm.core.wasm.bin
@@ -213,12 +213,19 @@ Every program runs in a background worker that is shut down when its case ends, 
 - **Toolchain download.** The compiler is the `@yowasp/clang` package (Clang and LLD built as WebAssembly). Cloudflare Pages rejects any file over 25 MiB, and the main compiler file is about 74 MB. So `scripts/prepare-clang.mjs` stores each toolchain file gzipped as `.bin`, and the browser unpacks it.
   - The largest `.bin` file is 21.6 MiB.
   - `.bin` is used rather than `.gz` because some servers add a compression header to `.gz` files.
+- **Precompiled header.** Reading the standard headers took most of each compile. `scripts/prepare-clang.mjs` precompiles `src/judge/stdc++.h` for C++20 and C++23 with `-O2`. This takes about 25 s per standard, once, and is cached in `public/clang/`.
+  - A compile uses it when the code starts with `#include <bits/stdc++.h>` (blank lines and comments before it are fine), the flags include `-O2`, and the standard is C++20 or C++23.
+  - Any `-D` or `-U` macro must be an uppercase name the library headers never use, such as `LOCAL` or `ONLINE_JUDGE`. The build step lists the names they do use, `NDEBUG` and `N` among them. Names starting with `_`, such as `_GLIBCXX_DEBUG`, always compile without it.
+  - Otherwise, or if Clang rejects it (which takes under 0.1 s), the code is compiled from source as before. The programs are byte-for-byte the same either way.
+  - The browser downloads it at low priority alongside the compiler. A compile waits for it at most 3 s, once.
+  - A Run's compile went from about 4 s to about 1 s in Chromium.
 - **ThinLTO.** Without link-time optimization, large zero-filled global arrays made builds very slow: a 38 MiB array took 37 s. Full LTO fixed that but cut the deepest reachable recursion by about a quarter, so builds use ThinLTO (`-flto=thin`).
 - **Stack overflow.** The linker places the stack at the bottom of memory, growing toward address 0. An overflow wrapped the stack pointer to the top of the 4 GiB address space, which crashed the whole Chrome tab.
   - `src/judge/stackcheck.ts` rewrites each compiled program to check the stack pointer after every change. An overflow then stops the program with "stack overflow".
   - A program the rewriter can't handle runs unchecked.
 - **Recursion depth.** Where the browser supports JSPI (`WebAssembly.promising`), the program runs on its own stack. In Chromium this raised the limit from about 7,000 to about 13,000 simple calls.
 - **Output.** Standard output is presented to the program as a file, so it is buffered the way it is when a judge redirects output. Output is compared inside the worker that ran the program, so large outputs don't freeze the page.
+- **Unused editor languages.** The `drop-unused-monaco` plugin in `vite.config.ts` replaces Monaco's other languages, its TypeScript, CSS, HTML and JSON services and its language server client with empty modules. Only C++ and plain text are used. The page never loaded them, but the build was 100 files and 14.9 MB; it is now 10 files and 5.2 MB.
 - **DOMPurify.** Monaco imports its own bundled copy of DOMPurify 3.4.17, which has two known `SAFE_FOR_TEMPLATES` bypasses.
   - `overrides` in `package.json` raises Monaco's npm dependency to 3.5.1.
   - The `use-npm-dompurify` plugin in `vite.config.ts` points Monaco's import of its bundled copy at that package, in both the build and the dev server.
@@ -250,8 +257,9 @@ Every program runs in a background worker that is shut down when its case ends, 
 | `src/judge/classify.ts` | Turns what a run observed into a verdict and a reason |
 | `src/judge/checkers.ts`, `diff.ts` | Compare modes and the mismatch diff |
 | `src/judge/stackcheck.ts` | Adds the stack-overflow check to compiled programs |
-| `src/judge/flags.ts`, `limits.ts`, `header.ts` | Compiler flags; stack size and the run limits; the stand-in `<bits/stdc++.h>` |
-| `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files; runs before `dev` and `build` |
+| `src/judge/flags.ts`, `limits.ts`, `stdc++.h` | Compiler flags; stack size and the run limits; the stand-in `<bits/stdc++.h>` |
+| `src/judge/pch.ts` | Decides when a compile can use the precompiled header |
+| `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files and precompiles `<bits/stdc++.h>`; runs before `dev` and `build` |
 | `public/_headers` | Cloudflare rules: cross-origin isolation for every page, and a year-long cache for the compiler |
 | `wrangler.toml` | Cloudflare Pages project name and output folder |
 | `.github/workflows/deploy.yml` | Tests and deploys every push to `main` |

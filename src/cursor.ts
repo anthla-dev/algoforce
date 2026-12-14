@@ -24,5 +24,4 @@ const subscribe = (fn: () => void) => {
   return () => listeners.delete(fn);
 };
 
-/** Where the cursor is in the main editor, for the breadcrumbs and the status bar. */
 export const useCursor = () => useSyncExternalStore(subscribe, () => state);

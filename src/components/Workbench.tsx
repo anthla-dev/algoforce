@@ -55,7 +55,6 @@ export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderV
     setHintState(h);
   }, []);
 
-  // Sizes as drawn: saved sizes, squeezed when the window is too small for them.
   const sideWidth = (id: 'left' | 'right') => {
     const a = layout[id];
     return !a.views.length ? 0 : a.open ? a.size : STRIP;
@@ -89,7 +88,6 @@ export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderV
     document.body.classList.add(vertical ? 'resizing-rows' : 'resizing-cols');
     const move = (ev: PointerEvent) => {
       const raw = startSize + sign * ((vertical ? ev.clientY : ev.clientX) - origin);
-      // Like VS Code, dragging well past the smallest size hides the area.
       onLayout((l) => raw < min / 2
         ? setArea(l, id, { open: false })
         : setArea(l, id, { open: true, size: Math.round(Math.min(max, Math.max(min, raw))) }));
@@ -114,7 +112,6 @@ export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderV
     e.dataTransfer.effectAllowed = 'move';
     draggingRef.current = view;
     setMenu(null);
-    // Changing the page during dragstart makes Chrome cancel the drag, so the drop targets appear a moment later.
     setTimeout(() => {
       if (draggingRef.current === view) setDragging(view);
     }, 0);

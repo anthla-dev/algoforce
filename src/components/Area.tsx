@@ -33,7 +33,6 @@ const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export function Area({ id, area, dragging, hint, renderView, actions, badge, onSelect, onToggle, onDragStart, onDragEnd, onHint, onDrop, onMenu }: Props) {
   const strip = id !== 'bottom' && !area.open;
-  // A side bar with one view shows a plain title, as VS Code's do; tabs appear once a second view joins it.
   const single = id !== 'bottom' && area.open && area.views.length === 1;
   const here = hint && 'area' in hint && hint.area === id ? hint : null;
 
@@ -75,7 +74,6 @@ export function Area({ id, area, dragging, hint, renderView, actions, badge, onS
     onMenu(view, e.clientX, e.clientY);
   };
 
-  // VS Code's connected tabs: the selected tab opens into the view, and the strip around it curves away from it.
   const shown = area.open ? area.active : null;
   const neighbour = (view: ViewId, other: ViewId | undefined) => view !== shown && other !== undefined && other === shown;
 

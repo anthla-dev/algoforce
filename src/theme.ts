@@ -5,7 +5,6 @@ import { DARK_2026 as C } from './palette';
 export const EDITOR_THEME = 'algoforce-dark-2026';
 export const CPP = 'algoforce-cpp';
 
-// Colours VS Code 1.150 shows for C++ with the Dark 2026 theme and the C/C++ extension's semantic highlighting.
 const COLOR = {
   control: 'C586C0',
   storage: 'FF7B72',
@@ -22,7 +21,6 @@ const COLOR = {
   plain: 'BBBEBF',
 };
 
-// Scopes that Dark 2026 inherits from Dark+ and Dark (Visual Studio): these win over its own salmon "keyword".
 const CONTROL = ['if', 'else', 'for', 'while', 'do', 'switch', 'case', 'default', 'break', 'continue', 'return', 'goto',
   'try', 'catch', 'throw', 'co_await', 'co_return', 'co_yield', 'using', 'new', 'delete', 'operator'];
 const BLUE = ['true', 'false', 'nullptr', 'NULL', 'const', 'static', 'inline', 'constexpr', 'consteval', 'constinit', 'virtual',
@@ -34,13 +32,10 @@ const STD_TYPES = ['std', 'vector', 'string', 'string_view', 'map', 'set', 'mult
   'function', 'greater', 'less', 'numeric_limits', 'ios', 'ios_base', 'istream', 'ostream', 'stringstream', 'istringstream',
   'ostringstream', 'size_t', 'ptrdiff_t', 'int8_t', 'int16_t', 'int32_t', 'int64_t', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t',
   '__int128', 'mt19937', 'mt19937_64', 'chrono', 'ranges', 'views',
-  // Aliases that competitive programmers define at the top of nearly every file.
   'll', 'ull', 'ld', 'pii', 'pll', 'vi', 'vll', 'vvi', 'vpii', 'i64', 'u64', 'i128', 'u128'];
 
-// Names the C/C++ extension colours as functions even without a call, like std::endl.
 const STD_FUNCTIONS = ['endl', 'flush'];
 
-// Variables whose << and >> are overloaded stream operators, which the C/C++ extension colours as functions.
 const STREAMS = ['cin', 'cout', 'cerr', 'clog', 'wcin', 'wcout', 'os', 'is', 'ss', 'iss', 'oss', 'fin', 'fout'];
 
 const IDENTIFIER = '[a-zA-Z_]\\w*';
@@ -62,7 +57,6 @@ function vscodeLike(lang: typeof language): typeof language {
   root.splice(at, 0, [/^(\s*#\s*define)(\s+)([a-zA-Z_]\w*)/, ['keyword.directive', '', 'macro']]);
   const operators = root.findIndex((rule) => Array.isArray(rule) && rule[1] === '@brackets');
   root.splice(operators, 0, [/<<=?|>>=?/, 'operator']);
-  // VS Code leaves ; , and . in the plain text colour, unlike operators such as == and %.
   const punctuation = root.findIndex((rule) => Array.isArray(rule) && rule[0] instanceof RegExp && rule[0].source === '[;,.]');
   if (punctuation >= 0) root[punctuation] = [/[;,.]/, 'delimiter.punctuation'];
   return {

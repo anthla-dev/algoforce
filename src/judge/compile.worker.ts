@@ -1,4 +1,5 @@
-import { STDCXX_H } from './header';
+import STDCXX_H from './stdc++.h?raw';
+import { isPchError, pchStandard, withPch, type PchManifest } from './pch';
 import { addStackCheck } from './stackcheck';
 
 declare const __CLANG_VERSION__: string;
@@ -59,6 +60,40 @@ let clang: Promise<{ runClang: RunClang }> | null = null;
 const bundleUrl = `${base}bundle.js`;
 const load = () => (clang ??= import(bundleUrl).catch((err) => { clang = null; throw err; }));
 
+declare const __PCH__: PchManifest;
+const pchStandards = new Set(Object.keys(__PCH__.files));
+const headerNames = new Set(__PCH__.names);
+const PCH_WAIT_MS = 3000;
+
+type Precompiled = { bytes: Uint8Array | null; ready: Promise<Uint8Array | null>; waited: boolean };
+const precompiled = new Map<string, Precompiled>();
+
+function fetchPch(std: string): Precompiled {
+  const known = precompiled.get(std);
+  if (known) return known;
+  const entry: Precompiled = { bytes: null, waited: false, ready: Promise.resolve(null) };
+  entry.ready = realFetch(`${base}${__PCH__.files[std]}.bin`, { priority: 'low' })
+    .then(async (res) => {
+      if (!res.ok || !res.body) return null;
+      entry.bytes = new Uint8Array(await (await gunzipped(res, {})).arrayBuffer());
+      return entry.bytes;
+    })
+    .catch(() => null);
+  precompiled.set(std, entry);
+  return entry;
+}
+
+let toolchainLoaded: Promise<unknown> | null = null;
+
+async function pchFor(std: string | null, runClang: RunClang): Promise<Uint8Array | null> {
+  if (!std) return null;
+  const entry = fetchPch(std);
+  await (toolchainLoaded ??= runClang(['clang++', '--version'], {}, { stdout: null, stderr: null }).catch(() => (toolchainLoaded = null)));
+  if (entry.bytes || entry.waited) return entry.bytes;
+  entry.waited = true;
+  return Promise.race([entry.ready, new Promise<null>((resolve) => setTimeout(() => resolve(null), PCH_WAIT_MS))]);
+}
+
 type Init = { type: 'init'; modules: [string, WebAssembly.Module][]; resources: ArrayBuffer | null };
 type Job = { id: number; source: string; args: string[]; name?: string };
 
@@ -70,13 +105,22 @@ self.onmessage = async (e: MessageEvent<Init | Job>) => {
   }
   const { id, source, args, name = 'main.cpp' } = e.data;
   const t0 = performance.now();
-  const dec = new TextDecoder();
+  let dec = new TextDecoder();
   let log = '';
   const sink = (b: Uint8Array | null) => { if (b) log += dec.decode(b, { stream: true }); };
   try {
     const { runClang } = await load();
     post({ id, phase: 'compiling' });
-    const out = await runClang(args, { [name]: source, bits: { 'stdc++.h': STDCXX_H } }, { stdout: sink, stderr: sink });
+    const headers = { 'stdc++.h': STDCXX_H };
+    const pch = await pchFor(pchStandard(source, args, pchStandards, headerNames), runClang);
+    const viaPch = pch && await runClang(withPch(args), { [name]: source, bits: { ...headers, 'stdc++.h.pch': pch } }, { stdout: sink, stderr: sink })
+      .catch((err: unknown) => {
+        if (!isPchError(log)) throw err;
+        log = '';
+        dec = new TextDecoder();
+        return null;
+      });
+    const out = viaPch || await runClang(args, { [name]: source, bits: headers }, { stdout: sink, stderr: sink });
     const checked = addStackCheck(out['main.wasm']);
     const wasm = checked ?? out['main.wasm'];
     post({ id, ok: true, wasm, stackCheck: checked !== null, log, ms: Math.round(performance.now() - t0) }, [wasm.buffer]);

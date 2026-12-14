@@ -31,8 +31,6 @@ function openWebLink(uri: string) {
   window.open(url.href, '_blank', 'noopener,noreferrer');
 }
 
-// Copy and paste the way VS Code's terminal does on Windows and Linux. xterm.js would otherwise send Ctrl+V and Ctrl+C
-// to the program as control characters. Returning false lets the browser copy or paste, and xterm.js picks that up.
 function clipboardKeys(t: Terminal, e: KeyboardEvent): boolean {
   if (e.ctrlKey && e.code === 'Backquote') return false;
   const ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
@@ -40,7 +38,6 @@ function clipboardKeys(t: Terminal, e: KeyboardEvent): boolean {
   if (e.shiftKey && !e.ctrlKey && e.code === 'Insert') return false;
   if (ctrl && !e.shiftKey && (e.code === 'KeyC' || e.code === 'Insert') && t.hasSelection()) return false;
   if (ctrl && e.shiftKey && e.code === 'KeyC') {
-    // Chrome opens its developer tools on Ctrl+Shift+C, so copy by hand instead.
     if (e.type === 'keydown') {
       e.preventDefault();
       if (t.hasSelection()) void navigator.clipboard?.writeText(t.getSelection()).catch(() => undefined);
@@ -57,7 +54,6 @@ export function start(bridge: Bridge, fontSize: number): Promise<void> {
       import('@xterm/addon-fit'),
       import('@xterm/xterm/css/xterm.css'),
     ]);
-    // VS Code's terminal defaults: the editor's font, no blinking, a block cursor and a 4.5 minimum contrast ratio.
     const t = new Terminal({
       fontFamily: MONO_FONT,
       fontSize,
@@ -69,8 +65,6 @@ export function start(bridge: Bridge, fontSize: number): Promise<void> {
       convertEol: true,
       scrollback: 5000,
       theme: TERMINAL_THEME,
-      // A program can print an OSC 8 hyperlink. xterm.js's default opens any address, javascript: included, in a
-      // window that shares this site's storage. Only open web links, in a window with no link back to this page.
       linkHandler: { activate: (_e, uri) => openWebLink(uri), allowNonHttpProtocols: false },
     });
     fitAddon = new FitAddon();

@@ -1,4 +1,3 @@
-// Random and hostile inputs for everything that reads text a user or a saved file controls. Seeded, so a failure repeats.
 import { describe, expect, it } from 'vitest';
 import { defaultLayout, normalize, VIEWS, AREAS } from './layout';
 import { restoreProblem } from './storage';

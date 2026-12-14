@@ -5,7 +5,6 @@ import { isFileName } from './parse';
 export const SOURCE = 'main.cpp';
 export const COMPILERS = ['g++', 'c++', 'gcc', 'clang++'];
 
-/** Files the terminal can compile besides the editor's main.cpp, such as a brute force solution in brute.cpp. */
 export const isCppFile = (name: string) => /\.(cpp|cc|cxx|c\+\+)$/i.test(name);
 
 export interface CompilePlan {

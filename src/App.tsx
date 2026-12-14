@@ -185,7 +185,6 @@ export default function App({ workspace }: { workspace: Workspace }) {
     setSummary(null);
     setRunError(null);
     setPhase('compiling');
-    // Like VS Code's testing.openTesting default, starting a run shows the results.
     setLayout((l) => reveal(l, 'cases'));
     setRunIds(tests.map((t) => t.id));
     setCases((prev) => {
@@ -239,7 +238,6 @@ export default function App({ workspace }: { workspace: Workspace }) {
     update({ files });
   }, [update]);
 
-  // Files open as editor tabs beside main.cpp, like tourist's in1 next to sol.cpp.
   const openFile = useCallback((name: string) => {
     setTabs((t) => openTab(t, name));
     setEditorFocus((n) => n + 1);

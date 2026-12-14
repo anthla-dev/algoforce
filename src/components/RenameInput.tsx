@@ -8,7 +8,6 @@ interface Props {
   label: string;
 }
 
-/** VS Code's inline rename box: Enter keeps the name, Escape or clicking away with a bad name cancels. */
 export function RenameInput({ initial, check, onCommit, onCancel, label }: Props) {
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLInputElement>(null);

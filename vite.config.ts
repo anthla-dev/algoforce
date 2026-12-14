@@ -1,9 +1,11 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 const clangVersion = JSON.parse(readFileSync('node_modules/@yowasp/clang/package.json', 'utf8')).version;
+const pchManifest = join('public', 'clang', clangVersion, 'pch.json');
+const pch = existsSync(pchManifest) ? JSON.parse(readFileSync(pchManifest, 'utf8')) : { files: {}, names: [] };
 
 const npmDomPurify = resolve('node_modules/dompurify/dist/purify.es.mjs');
 const useNpmDomPurify = {
@@ -13,10 +15,14 @@ const useNpmDomPurify = {
   },
 };
 
+const UNUSED_MONACO = /monaco-editor\/esm\/(?:external\/monaco-lsp-client\/|vs\/languages\/features\/|vs\/languages\/definitions\/(?!cpp\/)[^/]+\/register\.js)/;
+const dropUnusedMonaco = {
+  name: 'drop-unused-monaco',
+  load: (id: string) => (UNUSED_MONACO.test(id.replace(/\\/g, '/')) ? 'export {};' : null),
+};
+
 const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 
-// The same security headers public/_headers gives the live site. The dev server leaves out the content security policy,
-// because Vite's hot reloading adds inline scripts.
 const security = Object.fromEntries(
   readFileSync('public/_headers', 'utf8')
     .split('\n/clang/*')[0]
@@ -27,9 +33,9 @@ const security = Object.fromEntries(
 );
 
 export default defineConfig({
-  plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, react()],
-  optimizeDeps: { rolldownOptions: { plugins: [useNpmDomPurify] } },
-  define: { __CLANG_VERSION__: JSON.stringify(clangVersion) },
+  plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, { ...dropUnusedMonaco, enforce: 'pre' }, react()],
+  optimizeDeps: { rolldownOptions: { plugins: [useNpmDomPurify, dropUnusedMonaco] } },
+  define: { __CLANG_VERSION__: JSON.stringify(clangVersion), __PCH__: JSON.stringify(pch) },
   worker: { format: 'es' },
   server: { port: 5173, headers: isolation },
   preview: { headers: security },

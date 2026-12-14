@@ -16,12 +16,10 @@ function scopeFor(header: string): Scope | null {
   const name = fn[1].replace(/\s+/g, '');
   const last = name.split('::').pop()!;
   if (NOT_FUNCTIONS.has(last)) return null;
-  // A lambda's parameter list follows a capture list, which ends with ']'.
   if (/\]\s*$/.test(h.slice(0, fn.index))) return null;
   return { kind: 'function', name: `${name}()` };
 }
 
-/** The functions, types and namespaces that enclose `offset`, outermost first, like VS Code's breadcrumbs. */
 export function enclosingScopes(source: string, offset: number): Scope[] {
   const stack: (Scope | null)[] = [];
   let header = '';
@@ -54,8 +52,6 @@ export function enclosingScopes(source: string, offset: number): Scope[] {
       continue;
     }
     if (c === '{') {
-      // Only the end of the text before a brace can name it. Looking at all of it let a long run of calls or
-      // keywords make the matching take seconds, on every cursor move.
       stack.push(scopeFor(header.slice(-HEADER_CHARS)));
       header = '';
     } else if (c === '}') {

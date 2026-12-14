@@ -18,7 +18,6 @@ const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric
 
 export const FileIcon = ({ name }: { name: string }) => (isCpp(name) ? <CppIcon /> : <Icon name="file" className="file-glyph" />);
 
-/** The Explorer: main.cpp and every file the problem has, in VS Code's list style. */
 export function FilesView({ files, active, onOpen, onRename, onDelete, check }: Props) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const names = [SOURCE, ...Object.keys(files).sort(byName)];

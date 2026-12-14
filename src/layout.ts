@@ -30,7 +30,6 @@ const defaultSideWidth = () =>
 
 export function defaultLayout(): Layout {
   return {
-    // The Explorer starts folded on the left, where its icon sits like VS Code's activity bar.
     left: { views: ['files'], active: 'files', open: false, size: 300 },
     right: { views: ['cases'], active: 'cases', open: true, size: defaultSideWidth() },
     bottom: { views: ['output', 'terminal'], active: 'terminal', open: true, size: 240 },
@@ -41,7 +40,6 @@ const HOME: Record<ViewId, AreaId> = { files: 'left', cases: 'right', output: 'b
 
 const isView = (v: unknown): v is ViewId => VIEWS.includes(v as ViewId);
 
-/** Turns whatever was saved into a layout where every view sits in exactly one area. */
 export function normalize(saved: unknown): Layout {
   const base = defaultLayout();
   const raw = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
@@ -61,7 +59,6 @@ export function normalize(saved: unknown): Layout {
   for (const v of VIEWS) {
     if (seen.has(v)) continue;
     const area = out[HOME[v]];
-    // A view that wasn't saved (one added since) shouldn't pop open an area the user had left empty.
     const savedArea = raw[HOME[v]] as { views?: unknown } | undefined;
     if (!area.views.length && Array.isArray(savedArea?.views)) area.open = false;
     area.views.push(v);
@@ -79,7 +76,6 @@ export const isVisible = (layout: Layout, view: ViewId) => {
   return area.open && area.active === view;
 };
 
-/** Moves a view to `to`, before the view now at `index` (or to the end), and shows it there. */
 export function moveView(layout: Layout, view: ViewId, to: AreaId, index?: number): Layout {
   const from = areaOf(layout, view);
   const next = { ...layout, [from]: { ...layout[from] }, [to]: { ...layout[to] } };
@@ -98,7 +94,6 @@ export function moveView(layout: Layout, view: ViewId, to: AreaId, index?: numbe
   return next;
 }
 
-/** Shows a view: opens its area and makes it the selected tab. */
 export function reveal(layout: Layout, view: ViewId): Layout {
   const id = areaOf(layout, view);
   const area = layout[id];

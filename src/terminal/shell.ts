@@ -94,7 +94,6 @@ function splitKeys(data: string): string[] {
       }
       continue;
     }
-    // A run of ordinary characters (a paste, say) is one key, so pasting a big input stays fast.
     let j = i;
     while (j < data.length) {
       const c = data.charCodeAt(j);
@@ -257,7 +256,6 @@ export class Shell {
   private promptKey(k: string) {
     const { line, cursor } = this;
     if (printable(k)) {
-      // A paste that would make the command longer than 16 KB was almost surely meant as a program's input.
       if (line.length + k.length > COMMAND_MAX) {
         this.tooLong = k.length;
         return;

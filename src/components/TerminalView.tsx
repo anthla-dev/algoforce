@@ -7,7 +7,6 @@ interface Props {
   bridge: session.Bridge;
 }
 
-/** Holds the one terminal. Moving the view to another area moves the same terminal, so nothing typed is lost. */
 export function TerminalView({ visible, fontSize, bridge }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const bridgeRef = useRef(bridge);

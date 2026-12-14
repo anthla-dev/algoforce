@@ -2,7 +2,6 @@ import { SOURCE, isCppFile } from './terminal/gpp';
 import { MAX_FILES } from './terminal/limits';
 import { hasFile, isFileName } from './terminal/parse';
 
-/** Which files have editor tabs, and which tab is showing. main.cpp always has the first tab. */
 export interface EditorTabs {
   open: string[];
   active: string;
@@ -29,7 +28,6 @@ export function saveTabs(tabs: EditorTabs) {
   } catch {}
 }
 
-/** The tabs that still have a file behind them; a file removed in the terminal loses its tab. */
 export function visibleTabs(tabs: EditorTabs, files: Record<string, string>): EditorTabs {
   const open = tabs.open.filter((n) => hasFile(files, n));
   return { open, active: open.includes(tabs.active) ? tabs.active : SOURCE };
@@ -39,7 +37,6 @@ export function openTab(tabs: EditorTabs, name: string): EditorTabs {
   return { open: name === SOURCE || tabs.open.includes(name) ? tabs.open : [...tabs.open, name], active: name };
 }
 
-/** Closes a tab and, if it was showing, shows the one to its left, as VS Code does. */
 export function closeTab(tabs: EditorTabs, name: string): EditorTabs {
   const i = tabs.open.indexOf(name);
   if (i < 0) return tabs;
@@ -53,12 +50,10 @@ export const renameTab = (tabs: EditorTabs, from: string, to: string): EditorTab
   active: tabs.active === from ? to : tabs.active,
 });
 
-/** The next free name for a test input: in1, in2, … */
 export function nextInputName(files: Record<string, string>): string {
   for (let k = 1; ; k++) if (!hasFile(files, `in${k}`)) return `in${k}`;
 }
 
-/** Why a file can't be given this name, or null if it can. */
 export function nameProblem(name: string, files: Record<string, string>, current?: string): string | null {
   if (!name) return 'Type a name';
   if (name === current) return null;

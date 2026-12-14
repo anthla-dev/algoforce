@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ConsoleStdout, File, OpenFile, WASI } from '@bjorn3/browser_wasi_shim';
 import * as yowasp from '@yowasp/clang';
 import { clangArgs } from './flags';
-import { STDCXX_H } from './header';
+import STDCXX_H from './stdc++.h?raw';
 import { addStackCheck, OVERFLOW_FLAG } from './stackcheck';
 
 type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<string, unknown>>;

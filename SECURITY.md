@@ -5,7 +5,7 @@ AlgoForce is a set of static files. Everything, compiling and running C++ includ
 ## What protects what
 
 - **Programs run in a sandbox inside the sandbox.** Compiled C++ is WebAssembly run in a Web Worker through a WASI shim that offers only standard input, output and error: no network, no page, no files. The memory limit is set in the program itself (`--max-memory` at link time, plus the stack). A run that passes its time limit has its worker terminated, and output stops at 64 MB (the terminal shows the first 2 MB).
-- **The compiler is sandboxed the same way.** Clang runs as WebAssembly in a worker with a virtual file system that holds only the source and the `bits/stdc++.h` stand-in. Flags typed in the terminal can't reach anything else, `-Wl,` options are dropped, and the memory limit always comes last.
+- **The compiler is sandboxed the same way.** Clang runs as WebAssembly in a worker with a virtual file system that holds only the source, the `bits/stdc++.h` stand-in and its precompiled form, which the build makes with the same compiler. Flags typed in the terminal can't reach anything else, `-Wl,` options are dropped, and the memory limit always comes last.
 - **Security headers** (`public/_headers`, also served by `vite preview`):
   - `Content-Security-Policy`: scripts, workers, styles, fonts and requests only from AlgoForce itself; `'wasm-unsafe-eval'` for WebAssembly; no plugins; `frame-ancestors 'none'` so no other site can frame the page.
   - `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, which the terminal needs to wait for typed input, and `Cross-Origin-Resource-Policy: same-origin`.
