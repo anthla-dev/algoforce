@@ -1,10 +1,12 @@
 import STDCXX_H from './stdc++.h?raw';
-import { isPchError, pchStandard, withPch, type PchManifest } from '../core/pch';
+import { PROGRAM } from '../core/toolchain';
+import { isPchError, pchStandard, withPch } from '../core/pch';
+import type { CompilerMessage, CompilerRequest } from '../core/protocol';
 import { addStackCheck } from '../core/stackcheck';
+import { post } from './wasi';
 
-declare const __CLANG_VERSION__: string;
 type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<string, Uint8Array>>;
-const post = (m: unknown, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
+const send = (message: CompilerMessage, transfer: Transferable[] = []) => post(message, transfer);
 
 const base = new URL(`${import.meta.env.BASE_URL}clang/${__CLANG_VERSION__}/`, self.location.origin).href;
 const realFetch = globalThis.fetch.bind(globalThis);
@@ -36,7 +38,7 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.endsWith('.tar')) {
     const bytes = await (await gunzipped(res, tarHeaders)).arrayBuffer();
     resources = bytes;
-    post({ type: 'resources', bytes: bytes.slice(0) });
+    send({ type: 'resources', bytes: bytes.slice(0) });
     return new Response(bytes.slice(0), { headers: tarHeaders });
   }
   return gunzipped(res, wasmHeaders(url));
@@ -51,7 +53,7 @@ WebAssembly.compileStreaming = async (source: Response | PromiseLike<Response>) 
   const module = await realCompileStreaming(res);
   if (url) {
     modules.set(url, module);
-    post({ type: 'module', url, module });
+    send({ type: 'module', url, module });
   }
   return module;
 };
@@ -60,7 +62,6 @@ let clang: Promise<{ runClang: RunClang }> | null = null;
 const bundleUrl = `${base}bundle.js`;
 const load = () => (clang ??= import(bundleUrl).catch((err) => { clang = null; throw err; }));
 
-declare const __PCH__: PchManifest;
 const pchStandards = new Set(Object.keys(__PCH__.files));
 const headerNames = new Set(__PCH__.names);
 const PCH_WAIT_MS = 3000;
@@ -94,23 +95,20 @@ async function pchFor(std: string | null, runClang: RunClang): Promise<Uint8Arra
   return Promise.race([entry.ready, new Promise<null>((resolve) => setTimeout(() => resolve(null), PCH_WAIT_MS))]);
 }
 
-type Init = { type: 'init'; modules: [string, WebAssembly.Module][]; resources: ArrayBuffer | null };
-type Job = { id: number; source: string; args: string[]; name?: string };
-
-self.onmessage = async (e: MessageEvent<Init | Job>) => {
-  if ('type' in e.data) {
+self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
+  if (e.data.type === 'init') {
     for (const [url, module] of e.data.modules) modules.set(url, module);
     resources = e.data.resources;
     return;
   }
-  const { id, source, args, name = 'main.cpp' } = e.data;
+  const { id, source, args, name } = e.data;
   const t0 = performance.now();
   let dec = new TextDecoder();
   let log = '';
   const sink = (b: Uint8Array | null) => { if (b) log += dec.decode(b, { stream: true }); };
   try {
     const { runClang } = await load();
-    post({ id, phase: 'compiling' });
+    send({ type: 'compiling', id });
     const headers = { 'stdc++.h': STDCXX_H };
     const pch = await pchFor(pchStandard(source, args, pchStandards, headerNames), runClang);
     const viaPch = pch && await runClang(withPch(args), { [name]: source, bits: { ...headers, 'stdc++.h.pch': pch } }, { stdout: sink, stderr: sink })
@@ -121,11 +119,11 @@ self.onmessage = async (e: MessageEvent<Init | Job>) => {
         return null;
       });
     const out = viaPch || await runClang(args, { [name]: source, bits: headers }, { stdout: sink, stderr: sink });
-    const checked = addStackCheck(out['main.wasm']);
-    const wasm = checked ?? out['main.wasm'];
-    post({ id, ok: true, wasm, stackCheck: checked !== null, log, ms: Math.round(performance.now() - t0) }, [wasm.buffer]);
+    const wasm = addStackCheck(out[PROGRAM]) ?? out[PROGRAM];
+    send({ type: 'compiled', id, ok: true, wasm, log, ms: Math.round(performance.now() - t0), reason: null }, [wasm.buffer]);
   } catch (err) {
     const isExit = typeof (err as { code?: unknown })?.code === 'number';
-    post({ id, ok: false, log, ms: Math.round(performance.now() - t0), reason: isExit ? null : String((err as Error)?.message ?? err) });
+    const reason = isExit ? null : String((err as Error)?.message ?? err);
+    send({ type: 'compiled', id, ok: false, wasm: null, log, ms: Math.round(performance.now() - t0), reason });
   }
 };

@@ -1,28 +1,25 @@
-import type { Verdict } from './types';
+export type Verdict = 'AC' | 'WA' | 'TLE' | 'MLE' | 'OLE' | 'RE' | 'CE' | 'RAN' | 'IE' | 'SKIP';
 
-export const VERDICTS: Record<Verdict, { label: string }> = {
-  AC: { label: 'Accepted' },
-  WA: { label: 'Wrong answer' },
-  TLE: { label: 'Time limit exceeded' },
-  MLE: { label: 'Memory limit exceeded' },
-  OLE: { label: 'Output limit exceeded' },
-  RE: { label: 'Runtime error' },
-  CE: { label: 'Compilation error' },
-  RAN: { label: 'Ran without a check' },
-  IE: { label: 'Judge error' },
-  SKIP: { label: 'Stopped' },
+export const VERDICT_LABELS: Record<Verdict, string> = {
+  AC: 'Accepted',
+  WA: 'Wrong answer',
+  TLE: 'Time limit exceeded',
+  MLE: 'Memory limit exceeded',
+  OLE: 'Output limit exceeded',
+  RE: 'Runtime error',
+  CE: 'Compilation error',
+  RAN: 'Ran without a check',
+  IE: 'Judge error',
+  SKIP: 'Stopped',
 };
 
-export const tone = (v: Verdict) => v.toLowerCase();
+export const verdictTone = (v: Verdict) => v.toLowerCase();
 
-export function formatMemory(kb: number | undefined): string {
-  if (kb === undefined) return '';
-  return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+export const isFailure = (v: Verdict) => v !== 'AC' && v !== 'RAN' && v !== 'SKIP';
+
+export function overallVerdict(verdicts: Verdict[]): Verdict {
+  const failed = verdicts.find(isFailure);
+  if (failed) return failed;
+  if (verdicts.includes('SKIP')) return 'SKIP';
+  return verdicts.includes('RAN') ? 'RAN' : 'AC';
 }
-
-export function formatTime(ms: number | undefined): string {
-  return ms === undefined ? '' : `${ms} ms`;
-}
-
-export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-export const modKey = isMac ? '⌘' : 'Ctrl';

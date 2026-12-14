@@ -1,4 +1,4 @@
-import { DEFAULT_FONT_SIZE } from '../palette';
+import { LIMITS } from './limits';
 
 export type TabSize = 2 | 4;
 
@@ -10,9 +10,8 @@ export interface EditorPrefs {
   template: string | null;
 }
 
-export const TEMPLATE_MAX_CHARS = 64 * 1024;
-
-const KEY = 'algoforce.settings';
+export const TAB_SIZES: readonly TabSize[] = [2, 4];
+export const FONT_SIZE = { min: 10, max: 24 };
 
 const BASE_TEMPLATE = `#include <bits/stdc++.h>
 using namespace std;
@@ -36,40 +35,24 @@ export function startPosition(code: string): { line: number; column: number } | 
   return i < 0 ? null : { line: i + 1, column: lines[i].length + 1 };
 }
 
-export const FONT_SIZE = { min: 10, max: 24 };
-
-export const defaultPrefs = (): EditorPrefs => ({
+export const defaultPrefs = (fontSize: number): EditorPrefs => ({
   autocomplete: true,
   autoClose: true,
-  fontSize: DEFAULT_FONT_SIZE,
+  fontSize,
   tabSize: 4,
   template: null,
 });
 
-export const isDefaultPrefs = (prefs: EditorPrefs) => {
-  const d = defaultPrefs();
-  return (Object.keys(d) as (keyof EditorPrefs)[]).every((k) => prefs[k] === d[k]);
-};
+export const samePrefs = (a: EditorPrefs, b: EditorPrefs) => (Object.keys(a) as (keyof EditorPrefs)[]).every((k) => a[k] === b[k]);
 
-export function loadPrefs(): EditorPrefs {
-  let saved: Record<string, unknown> = {};
-  try {
-    const parsed = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    if (parsed && typeof parsed === 'object') saved = parsed;
-  } catch {}
-  const d = defaultPrefs();
-  const fontSize = Number(saved.fontSize);
+export function normalizePrefs(saved: unknown, defaults: EditorPrefs): EditorPrefs {
+  const s = typeof saved === 'object' && saved !== null ? (saved as Record<string, unknown>) : {};
+  const fontSize = Number(s.fontSize);
   return {
-    autocomplete: typeof saved.autocomplete === 'boolean' ? saved.autocomplete : d.autocomplete,
-    autoClose: typeof saved.autoClose === 'boolean' ? saved.autoClose : d.autoClose,
-    fontSize: Number.isInteger(fontSize) && fontSize >= FONT_SIZE.min && fontSize <= FONT_SIZE.max ? fontSize : d.fontSize,
-    tabSize: saved.tabSize === 2 ? 2 : d.tabSize,
-    template: typeof saved.template === 'string' && saved.template.length <= TEMPLATE_MAX_CHARS ? saved.template : null,
+    autocomplete: typeof s.autocomplete === 'boolean' ? s.autocomplete : defaults.autocomplete,
+    autoClose: typeof s.autoClose === 'boolean' ? s.autoClose : defaults.autoClose,
+    fontSize: Number.isInteger(fontSize) && fontSize >= FONT_SIZE.min && fontSize <= FONT_SIZE.max ? fontSize : defaults.fontSize,
+    tabSize: s.tabSize === 2 ? 2 : defaults.tabSize,
+    template: typeof s.template === 'string' && s.template.length <= LIMITS.templateChars ? s.template : null,
   };
-}
-
-export function savePrefs(prefs: EditorPrefs) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(prefs));
-  } catch {}
 }

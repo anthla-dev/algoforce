@@ -1,19 +1,14 @@
-import type { CompileEvent } from '../core/types';
+import { countDiagnostics } from '../core/diagnostics';
+import { plural } from '../core/format';
+import type { CompileResult } from '../core/run';
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-export const problemCounts = (compile: CompileEvent | null) => ({
-  errors: compile?.diagnostics.filter((d) => d.severity === 'error').length ?? 0,
-  warnings: compile?.diagnostics.filter((d) => d.severity === 'warning').length ?? 0,
-});
-
-export function OutputView({ compile, onJump }: { compile: CompileEvent | null; onJump: (line: number) => void }) {
-  const { errors, warnings } = problemCounts(compile);
+export function OutputView({ compile, onJump }: { compile: CompileResult | null; onJump: (line: number) => void }) {
+  const { errors, warnings } = countDiagnostics(compile?.diagnostics ?? []);
   if (!compile) return <p className="view-empty">Press Run, and compiler warnings and errors show up here.</p>;
   return (
     <>
       <p className={`output-summary${compile.ok ? '' : ' failed'}`}>
-        {compile.ok ? (compile.cached ? 'Cached build' : `Built in ${compile.time_ms} ms`) : `Compilation failed${compile.reason ? `: ${compile.reason}` : ''}`}
+        {compile.ok ? (compile.cached ? 'Cached build' : `Built in ${compile.timeMs} ms`) : `Compilation failed${compile.reason ? `: ${compile.reason}` : ''}`}
         {errors > 0 && ` · ${plural(errors, 'error')}`}
         {warnings > 0 && ` · ${plural(warnings, 'warning')}`}
         {compile.ok && !compile.output && ' · no warnings'}

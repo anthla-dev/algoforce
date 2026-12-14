@@ -4,7 +4,7 @@ export interface Command {
   stdout: { file: string; append: boolean } | null;
 }
 
-export interface Step {
+interface Step {
   command: Command;
   then: '&&' | ';' | null;
 }
@@ -98,9 +98,3 @@ export function parse(line: string): Step[] | { error: string } {
   if (steps.length && steps[steps.length - 1].then === '&&') return { error: 'syntax error: nothing after &&' };
   return steps;
 }
-
-export const isFileName = (name: string) => /^[\w.+-]{1,64}$/.test(name) && name !== '.' && name !== '..' && name !== '__proto__';
-
-export const hasFile = (files: Record<string, string>, name: string) => Object.hasOwn(files, name);
-export const fileText = (files: Record<string, string>, name: string): string | undefined =>
-  Object.hasOwn(files, name) && typeof files[name] === 'string' ? files[name] : undefined;

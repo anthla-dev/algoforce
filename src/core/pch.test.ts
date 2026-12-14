@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planCompile } from './gpp';
-import { clangArgs } from './flags';
+import { clangArgs } from './toolchain';
 import { isPchError, pchStandard, startsWithBitsInclude, withPch } from './pch';
 
 const STANDARDS = new Set(['c++20', 'c++23']);

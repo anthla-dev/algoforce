@@ -22,16 +22,10 @@ export const EDITOR_MIN_WIDTH = 320;
 export const EDITOR_MIN_HEIGHT = 160;
 const MAX_SIZE = 4000;
 
-const KEY = 'algoforce.layout';
-const OLD_KEY = 'algoforce.panel';
-
-const defaultSideWidth = () =>
-  Math.round(Math.min(720, Math.max(320, (typeof window === 'undefined' ? 1280 : window.innerWidth) * 0.42)));
-
-export function defaultLayout(): Layout {
+export function defaultLayout(viewportWidth: number): Layout {
   return {
     left: { views: ['files'], active: 'files', open: false, size: 300 },
-    right: { views: ['cases'], active: 'cases', open: true, size: defaultSideWidth() },
+    right: { views: ['cases'], active: 'cases', open: true, size: Math.round(Math.min(720, Math.max(320, viewportWidth * 0.42))) },
     bottom: { views: ['output', 'terminal'], active: 'terminal', open: true, size: 240 },
   };
 }
@@ -40,9 +34,10 @@ const HOME: Record<ViewId, AreaId> = { files: 'left', cases: 'right', output: 'b
 
 const isView = (v: unknown): v is ViewId => VIEWS.includes(v as ViewId);
 
-export function normalize(saved: unknown): Layout {
-  const base = defaultLayout();
-  const raw = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
+export function normalizeLayout(saved: unknown, viewportWidth: number): Layout {
+  const base = defaultLayout(viewportWidth);
+  if (!saved || typeof saved !== 'object') return base;
+  const raw = saved as Record<string, unknown>;
   const seen = new Set<ViewId>();
   const out = {} as Layout;
   for (const id of AREAS) {
@@ -109,32 +104,4 @@ export function sameLayout(a: Layout, b: Layout) {
     const y = b[id];
     return x.open === y.open && x.active === y.active && x.views.join() === y.views.join() && x.size === y.size;
   });
-}
-
-export function loadLayout(): Layout {
-  try {
-    const saved = localStorage.getItem(KEY);
-    if (saved) return normalize(JSON.parse(saved));
-    const old = JSON.parse(localStorage.getItem(OLD_KEY) ?? 'null') as Record<string, unknown> | null;
-    if (old && typeof old === 'object') {
-      const layout = defaultLayout();
-      return normalize({
-        ...layout,
-        bottom: {
-          ...layout.bottom,
-          open: old.panelOpen,
-          size: old.panelHeight,
-          active: old.panelTab === 'output' ? 'output' : 'terminal',
-        },
-      });
-    }
-  } catch {}
-  return defaultLayout();
-}
-
-export function saveLayout(layout: Layout) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(layout));
-    localStorage.removeItem(OLD_KEY);
-  } catch {}
 }

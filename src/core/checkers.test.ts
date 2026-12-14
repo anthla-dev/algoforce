@@ -64,7 +64,7 @@ describe('checkers', () => {
     const r = check('tokens', exp, act);
     const d = diffWindow(exp, act, r.expectedLine, r.actualLine);
     const anchor = d.rows.find((x) => x.anchor)!;
-    expect([anchor.exp, anchor.act, anchor.differs]).toEqual(['50', '51', true]);
+    expect([anchor.expected, anchor.actual, anchor.differs]).toEqual(['50', '51', true]);
     expect(d.rows).toHaveLength(13);
   });
 });

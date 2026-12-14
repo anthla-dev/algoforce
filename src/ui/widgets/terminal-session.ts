@@ -1,6 +1,7 @@
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
-import { MONO_FONT, TERMINAL_THEME } from '../../palette';
+import { TERMINAL_THEME } from '../../palette';
+import { MONO_FONT } from '../../services/platform';
 import { Shell, type ShellHost } from '../../services/shell';
 
 export type Bridge = Omit<ShellHost, 'write' | 'cols' | 'clearScreen'>;

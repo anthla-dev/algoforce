@@ -1,13 +1,10 @@
-import { maxMemoryBytes, stackMb } from './limits';
-import type { Standard } from './types';
-import { isFileName } from './command';
+import { SOURCE, isCpp, isFileName, withoutDotSlash } from './files';
+import { LIBRARY_FLAGS, PROGRAM, memoryFlags } from './toolchain';
+import type { Standard } from './problem';
 
-export const SOURCE = 'main.cpp';
 export const COMPILERS = ['g++', 'c++', 'gcc', 'clang++'];
 
-export const isCppFile = (name: string) => /\.(cpp|cc|cxx|c\+\+)$/i.test(name);
-
-export interface CompilePlan {
+interface CompilePlan {
   source: string;
   args: string[];
   output: string;
@@ -26,7 +23,7 @@ export function planCompile(
   opts: { memoryMb: number; std: Standard; files?: string[] },
 ): CompilePlan | { error: string } {
   const files = opts.files ?? [];
-  const sources = new Set([SOURCE, ...files.filter(isCppFile)]);
+  const sources = new Set([SOURCE, ...files.filter(isCpp)]);
   const flags: string[] = [];
   const notes: string[] = [];
   let output = 'a.out';
@@ -51,7 +48,7 @@ export function planCompile(
       if (a === '-D' && /^_GLIBCXX_DEBUG(_PEDANTIC)?$/.test(argv[i])) debug = true;
       if (a === '-D' && argv[i] === '_GLIBCXX_ASSERTIONS') assertions = true;
     } else if (!a.startsWith('-')) {
-      const name = a.replace(/^\.\//, '');
+      const name = withoutDotSlash(a);
       if (!sources.has(name)) {
         if (files.includes(name)) return { error: `${command}: error: ${a}: not a C++ file (name C++ files .cpp)` };
         return { error: `${command}: error: ${a}: No such file or directory (the editor's code is ${SOURCE})` };
@@ -93,9 +90,8 @@ export function planCompile(
   return {
     source,
     args: [
-      'clang++', source, '-o', 'main.wasm', '-Wno-unknown-warning-option', ...extra, ...flags,
-      '-fno-exceptions', '-I.', '-lc-printscan-long-double', '-fcolor-diagnostics', '-fansi-escape-codes',
-      `-Wl,-z,stack-size=${stackMb(opts.memoryMb) * 1048576}`, `-Wl,--max-memory=${maxMemoryBytes(opts.memoryMb)}`,
+      'clang++', source, '-o', PROGRAM, '-Wno-unknown-warning-option', ...extra, ...flags,
+      ...LIBRARY_FLAGS, '-fcolor-diagnostics', '-fansi-escape-codes', ...memoryFlags(opts.memoryMb),
     ],
     output,
     notes,

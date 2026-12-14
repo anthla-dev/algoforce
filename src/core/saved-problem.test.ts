@@ -1,29 +1,47 @@
 import { describe, expect, it } from 'vitest';
-import { freshProblem } from '../api';
 import { LIMITS } from './limits';
-import { pickNewer, restoreProblem } from '../services/storage';
+import { freshProblem, type Problem } from './problem';
+import { pickNewer, restoreProblem, toSaved } from './saved-problem';
 
 const fresh = freshProblem('int main() {}\n');
 
 const saved = (problem: Record<string, unknown>) => ({ format: 1, problem });
 
+const problem: Problem = {
+  name: 'B. Two Arrays',
+  timeLimitMs: 1500,
+  memoryLimitMb: 512,
+  checker: 'float',
+  eps: 1e-9,
+  std: 'c++20',
+  source: '#include <cstdio>\nint main() { puts("1"); }\n',
+  tests: [
+    { id: 'a', input: '3\n1 2 3\n', expected: '6\n' },
+    { id: 'b', input: '0\n', expected: null },
+  ],
+  files: { in1: '5\n1 2 3 4 5\n', 'out.txt': '' },
+};
+
 describe('restoreProblem', () => {
-  it('returns a saved problem unchanged', () => {
-    const problem = {
+  it('reads a problem saved in format 1', () => {
+    const stored = {
       name: 'B. Two Arrays',
       time_limit_ms: 1500,
       memory_limit_mb: 512,
       checker: 'float',
       eps: 1e-9,
       std: 'c++20',
-      source: '#include <cstdio>\nint main() { puts("1"); }\n',
-      tests: [
-        { id: 'a', input: '3\n1 2 3\n', expected: '6\n' },
-        { id: 'b', input: '0\n', expected: null },
-      ],
-      files: { in1: '5\n1 2 3 4 5\n', 'out.txt': '' },
+      source: problem.source,
+      tests: problem.tests,
+      files: problem.files,
     };
-    expect(restoreProblem(saved(problem), fresh)).toEqual(problem);
+    expect(restoreProblem(saved(stored), fresh)).toEqual(problem);
+  });
+
+  it('writes format 1 and reads back what it wrote', () => {
+    const record = toSaved(problem, 42);
+    expect(record).toMatchObject({ format: 1, savedAt: 42, problem: { time_limit_ms: 1500, memory_limit_mb: 512 } });
+    expect(restoreProblem(JSON.parse(JSON.stringify(record)), fresh)).toEqual(problem);
   });
 
   it('ignores missing, foreign or older data', () => {
@@ -55,8 +73,8 @@ describe('restoreProblem', () => {
 
   it('keeps limits inside the allowed range', () => {
     const p = restoreProblem(saved({ time_limit_ms: 1e9, memory_limit_mb: 1, eps: 5, source: '', tests: [] }), fresh)!;
-    expect(p.time_limit_ms).toBe(LIMITS.maxTimeMs);
-    expect(p.memory_limit_mb).toBe(LIMITS.minMemoryMb);
+    expect(p.timeLimitMs).toBe(LIMITS.maxTimeMs);
+    expect(p.memoryLimitMb).toBe(LIMITS.minMemoryMb);
     expect(p.eps).toBe(1);
     expect(p.source).toBe('');
   });

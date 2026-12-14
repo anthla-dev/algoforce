@@ -1,28 +1,27 @@
-import { stackMb } from '../core/limits';
+import { LIMITS, programMemoryKb } from '../core/limits';
+import type { TermJob, TermMessage, Trap } from '../core/protocol';
 import { CTRL_EOF, CTRL_GEN, CTRL_LEN, STDIN_CHUNK, STDIN_DATA_OFFSET } from '../core/tty';
-import type { TermJob } from '../workers/term.worker';
 
 export interface ExitInfo {
   exit: number;
-  trap: string | null;
+  trap: Trap | null;
   wallMs: number;
   memoryKb: number;
   killed: boolean;
   error: string | null;
 }
 
-export interface Process {
+interface Process {
   write: (bytes: Uint8Array) => void;
   end: () => void;
   kill: () => void;
   done: Promise<ExitInfo>;
 }
 
-export interface SpawnOptions {
+interface SpawnOptions {
   stdin: Uint8Array | 'tty';
   memoryMb: number;
-  outputLimit: number;
-  onOutput: (fd: number, data: Uint8Array) => void;
+  onOutput: (fd: 1 | 2, data: Uint8Array) => void;
 }
 
 export const canTypeInput = () => typeof SharedArrayBuffer !== 'undefined' && globalThis.crossOriginIsolated === true;
@@ -74,11 +73,11 @@ export function spawn(wasm: Uint8Array, opts: SpawnOptions): Process {
     settle = resolve;
   });
 
-  worker.onmessage = (e) => {
+  worker.onmessage = (e: MessageEvent<TermMessage>) => {
     const m = e.data;
     if (m.type === 'out') opts.onOutput(m.fd, m.data);
     else if (m.type === 'drained') pump();
-    else if (m.type === 'exit') finish(m);
+    else finish({ exit: m.exit, trap: m.trap, wallMs: m.wallMs, memoryKb: programMemoryKb(m.memoryBytes, opts.memoryMb) });
   };
   worker.onerror = (e) => finish({ error: e.message || 'the program runner crashed' });
 
@@ -86,8 +85,7 @@ export function spawn(wasm: Uint8Array, opts: SpawnOptions): Process {
     wasm: wasm.slice(),
     stdin: opts.stdin === 'tty' ? null : opts.stdin,
     tty,
-    outputLimit: opts.outputLimit,
-    stackKb: stackMb(opts.memoryMb) * 1024,
+    outputLimit: LIMITS.outputBytes,
   };
   worker.postMessage(job);
 

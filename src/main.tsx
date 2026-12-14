@@ -7,9 +7,9 @@ import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 import './ui/styles.css';
 
 import App from './ui/App';
-import { loadWorkspace } from './services/storage';
+import { DEFAULT_FONT_SIZE, MONO_FONT } from './services/platform';
+import { loadSavedWorkspace } from './services/storage';
 import { registerTheme } from './ui/widgets/editor-theme';
-import { DEFAULT_FONT_SIZE, MONO_FONT } from './palette';
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
@@ -24,7 +24,7 @@ const editorFont = Promise.race([
   new Promise((resolve) => setTimeout(resolve, 1000)),
 ]);
 
-Promise.all([loadWorkspace(), editorFont]).then(([workspace]) => {
+Promise.all([loadSavedWorkspace(), editorFont]).then(([workspace]) => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App workspace={workspace} />

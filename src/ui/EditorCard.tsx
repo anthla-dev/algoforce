@@ -1,7 +1,8 @@
 import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useCursor } from '../cursor';
 import { AREA_TITLES, type AreaId, type ViewId } from '../core/layout';
-import { SOURCE } from '../core/gpp';
+import { SOURCE } from '../core/files';
+import { LIMITS } from '../core/limits';
 import type { DropHint } from './Area';
 import { FileIcon } from './FilesView';
 import { Icon } from './Icon';
@@ -77,7 +78,7 @@ function Tabs({ tabs, active, onSelect, onClose, onNew, canCreate, check, onRena
             role="tab"
             aria-selected={selected}
             tabIndex={selected ? 0 : -1}
-            title={name === SOURCE ? 'main.cpp, your solution. The terminal compiles it with g++ main.cpp' : `${name}. Double-click to rename`}
+            title={name === SOURCE ? `${SOURCE}, your solution. The terminal compiles it with g++ ${SOURCE}` : `${name}. Double-click to rename`}
             onClick={() => onSelect(name)}
             onMouseDown={(e) => {
               if (e.button === 1 && name !== SOURCE) {
@@ -126,7 +127,7 @@ function Tabs({ tabs, active, onSelect, onClose, onNew, canCreate, check, onRena
           className="area-action"
           onClick={onNew}
           disabled={!canCreate}
-          title={canCreate ? 'New file for a test input (in1, in2, …)' : 'A problem can have at most 50 files'}
+          title={canCreate ? 'New file for a test input (in1, in2, …)' : `A problem can have at most ${LIMITS.maxFiles} files`}
           aria-label="New file"
         >
           <Icon name="add" />

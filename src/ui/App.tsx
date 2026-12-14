@@ -1,40 +1,38 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CLANG, STANDARDS, api, freshProblem, isFresh, languageName, newCaseId, standardLabel, streamRun } from '../api';
 import { CaseCard } from './CaseCard';
 import { CodeEditor, type Reveal } from './widgets/CodeEditor';
 import { SettingsDialog } from './SettingsDialog';
 import { TemplateDialog } from './TemplateDialog';
 import { Icon } from './Icon';
-import { OutputView, problemCounts } from './OutputView';
+import { OutputView } from './OutputView';
 import { StatusBar } from './StatusBar';
 import { TerminalView } from './widgets/TerminalView';
 import { Workbench } from './Workbench';
+import { countDiagnostics, type Diagnostic } from '../core/diagnostics';
+import { SOURCE, downloadName, fileText, isCpp, nameProblem, nextInputName } from '../core/files';
 import { LIMITS } from '../core/limits';
-import { areaOf, defaultLayout, loadLayout, reveal, saveLayout, sameLayout, setArea, type Layout, type ViewId } from '../core/layout';
-import { FilesView } from './FilesView';
+import { areaOf, defaultLayout, normalizeLayout, reveal, sameLayout, setArea, type Layout, type ViewId } from '../core/layout';
+import { defaultPrefs, defaultTemplate, normalizePrefs, samePrefs, startPosition, startingCode, type EditorPrefs } from '../core/prefs';
 import {
-  closeTab, isCpp, loadTabs, nameProblem, nextInputName, openTab, renameTab, saveTabs, visibleTabs, type EditorTabs,
-} from '../core/tabs';
-import { SOURCE } from '../core/gpp';
-import { MAX_FILES, fileRoom } from '../core/files';
-import { fileText, hasFile } from '../core/command';
-import { defaultPrefs, defaultTemplate, isDefaultPrefs, loadPrefs, savePrefs, startPosition, startingCode, type EditorPrefs } from '../core/prefs';
-import { createSaver, restoreProblem, savedAt, type SaveStatus, type Workspace } from '../services/storage';
+  STANDARDS, freshProblem, isFresh, newCaseId, settingsAreDefault, standardLabel, withCase, withCaseChanged, withDefaultSettings,
+  withFile, withRenamedFile, withoutCase, type Problem, type Standard, type TestCase,
+} from '../core/problem';
+import { IDLE_RUN, applyRunEvent, beginRun, casesToRun, forgetCase, isBusy, type RunScope, type RunState } from '../core/run';
+import { restoreProblem, savedAt } from '../core/saved-problem';
+import { closeTab, normalizeTabs, openTab, renameTab, visibleTabs, type EditorTabs } from '../core/tabs';
+import { CLANG, languageName } from '../core/toolchain';
+import { startRun, type RunHandle } from '../services/judge';
+import { DEFAULT_FONT_SIZE, MOD_KEY } from '../services/platform';
+import { LOCAL_KEYS, createSaver, readLocal, writeLocal, type SaveStatus, type SavedWorkspace } from '../services/storage';
+import { FilesView } from './FilesView';
+import { VerdictStrip } from './VerdictStrip';
 import { CPP } from './widgets/editor-theme';
 import * as session from './widgets/terminal-session';
-import { VerdictStrip } from './VerdictStrip';
-import type { CaseState, CompileEvent, Diagnostic, DoneEvent, Problem, RunEvent, RunPhase, Standard, TestCase } from '../core/types';
-import { modKey } from '../core/verdicts';
 
 const startReveal = (source: string): Reveal | null => {
   const at = startPosition(source);
   return at && { ...at, nonce: Date.now() };
 };
-
-function fileName(name: string) {
-  const base = name.trim().replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 100);
-  return `${base || 'solution'}.cpp`;
-}
 
 const NOT_SAVED: Record<Exclude<SaveStatus, 'saved'>, { label: string; detail: string }> = {
   unavailable: {
@@ -52,25 +50,21 @@ const NOT_SAVED: Record<Exclude<SaveStatus, 'saved'>, { label: string; detail: s
 };
 
 const NO_MARKERS: Diagnostic[] = [];
+const DEFAULT_PREFS = defaultPrefs(DEFAULT_FONT_SIZE);
 
-export default function App({ workspace }: { workspace: Workspace }) {
-  const [prefs, setPrefs] = useState<EditorPrefs>(loadPrefs);
+export default function App({ workspace }: { workspace: SavedWorkspace }) {
+  const [prefs, setPrefs] = useState<EditorPrefs>(() => normalizePrefs(readLocal(LOCAL_KEYS.prefs), DEFAULT_PREFS));
   const [problem, setProblem] = useState<Problem>(() => {
     const fresh = freshProblem(startingCode(prefs));
     return restoreProblem(workspace.saved, fresh) ?? fresh;
   });
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(workspace.available ? 'saved' : 'unavailable');
   const [saver] = useState(() => createSaver(workspace.available, setSaveStatus, savedAt(workspace.saved)));
-  const [cases, setCases] = useState<Record<string, CaseState>>({});
-  const [runIds, setRunIds] = useState<string[]>([]);
-  const [compile, setCompile] = useState<CompileEvent | null>(null);
-  const [phase, setPhase] = useState<RunPhase>('idle');
-  const [summary, setSummary] = useState<DoneEvent | null>(null);
-  const [runError, setRunError] = useState<string | null>(null);
+  const [runState, setRunState] = useState<RunState>(IDLE_RUN);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
-  const [layout, setLayout] = useState<Layout>(loadLayout);
-  const [savedTabs, setTabs] = useState<EditorTabs>(loadTabs);
+  const [layout, setLayout] = useState<Layout>(() => normalizeLayout(readLocal(LOCAL_KEYS.layout), window.innerWidth));
+  const [savedTabs, setTabs] = useState<EditorTabs>(() => normalizeTabs(readLocal(LOCAL_KEYS.tabs)));
   const [editorFocus, setEditorFocus] = useState(0);
   const [problemNumber, setProblemNumber] = useState(0);
   const [editorReveal, setReveal] = useState<Reveal | null>(() =>
@@ -80,9 +74,9 @@ export default function App({ workspace }: { workspace: Workspace }) {
   problemRef.current = problem;
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
-  const casesRef = useRef(cases);
-  casesRef.current = cases;
-  const activeRun = useRef<{ id: string; close: () => void } | null>(null);
+  const runRef = useRef(runState);
+  runRef.current = runState;
+  const activeRun = useRef<{ token: object; handle: RunHandle } | null>(null);
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -96,19 +90,13 @@ export default function App({ workspace }: { workspace: Workspace }) {
   const update = useCallback((patch: Partial<Problem>) => commit({ ...problemRef.current, ...patch }), [commit]);
 
   const resetRun = useCallback(() => {
-    activeRun.current?.close();
+    activeRun.current?.handle.cancel();
     activeRun.current = null;
-    setCases({});
-    setRunIds([]);
-    setCompile(null);
-    setSummary(null);
-    setRunError(null);
-    setPhase('idle');
+    setRunState(IDLE_RUN);
   }, []);
 
   const newProblem = () => {
     if (!isFresh(problemRef.current, startingCode(prefsRef.current)) && !confirm('Start a new problem? This clears your code, test cases and settings for this problem.')) return;
-    if (activeRun.current) api.cancelRun(activeRun.current.id).catch(() => {});
     resetRun();
     const next = freshProblem(startingCode(prefsRef.current));
     commit(next);
@@ -123,106 +111,34 @@ export default function App({ workspace }: { workspace: Workspace }) {
     const url = URL.createObjectURL(new Blob([p.source], { type: 'text/x-c++src' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = fileName(p.name);
+    a.download = downloadName(p.name);
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, []);
 
-  const handleEvent = useCallback((runId: string, ev: RunEvent) => {
-    if (activeRun.current?.id !== runId) return;
-    switch (ev.type) {
-      case 'compile':
-        setCompile(ev);
-        if (!ev.ok) setLayout((l) => reveal(l, 'output'));
-        if (ev.ok) setPhase('running');
-        break;
-      case 'case_start':
-        setCases((c) => ({ ...c, [ev.id]: { status: 'running' } }));
-        break;
-      case 'case':
-        setCases((c) => ({ ...c, [ev.result.id]: { status: 'done', result: ev.result } }));
-        break;
-      case 'done':
-        setSummary(ev);
-        setPhase('done');
-        activeRun.current = null;
-        if (ev.verdict === 'CE') {
-          setCases((c) => {
-            const next = { ...c };
-            for (const [id, s] of Object.entries(next)) {
-              if (s.status !== 'done') next[id] = { status: 'done', result: { id, verdict: 'CE', reason: '' } };
-            }
-            return next;
-          });
-        }
-        break;
-      case 'error':
-        setRunError(ev.message);
-        setPhase('done');
-        activeRun.current = null;
-        break;
-    }
-  }, []);
-
-  const run = useCallback(async (which: 'all' | 'failing' | string) => {
+  const run = useCallback((scope: RunScope) => {
     const p = problemRef.current;
-    let tests = p.tests;
-    if (which === 'failing') {
-      const failing = tests.filter((t) => {
-        const s = casesRef.current[t.id];
-        return !(s?.status === 'done' && s.result.verdict === 'AC');
-      });
-      tests = failing.length ? failing : tests;
-    } else if (which !== 'all') {
-      tests = tests.filter((t) => t.id === which);
-    }
+    const tests = casesToRun(p.tests, runRef.current.cases, scope);
     if (!tests.length) return;
-
-    if (activeRun.current) {
-      api.cancelRun(activeRun.current.id).catch(() => {});
-      activeRun.current.close();
-      activeRun.current = null;
-    }
-    setCompile(null);
-    setSummary(null);
-    setRunError(null);
-    setPhase('compiling');
+    activeRun.current?.handle.cancel();
+    setRunState((s) => beginRun(s, tests.map((t) => t.id)));
     setLayout((l) => reveal(l, 'cases'));
-    setRunIds(tests.map((t) => t.id));
-    setCases((prev) => {
-      const next = { ...prev };
-      for (const t of tests) next[t.id] = { status: 'queued' };
-      return next;
+    const token = {};
+    const handle = startRun({ ...p, tests }, (event) => {
+      if (activeRun.current?.token !== token) return;
+      if (event.type === 'finished' || event.type === 'failed') activeRun.current = null;
+      if (event.type === 'compiled' && !event.result.ok) setLayout((l) => reveal(l, 'output'));
+      setRunState((s) => applyRunEvent(s, event));
     });
-    try {
-      const { run_id } = await api.startRun({
-        std: p.std,
-        source: p.source,
-        tests: tests.map((t) => ({ id: t.id, input: t.input, expected: t.expected })),
-        time_limit_ms: p.time_limit_ms,
-        memory_limit_mb: p.memory_limit_mb,
-        checker: p.checker,
-        eps: p.eps,
-      });
-      activeRun.current = { id: run_id, close: () => {} };
-      activeRun.current.close = streamRun(run_id, (ev) => handleEvent(run_id, ev));
-    } catch (e) {
-      setRunError(e instanceof Error ? e.message : String(e));
-      setPhase('done');
-      setCases((prev) => {
-        const next = { ...prev };
-        for (const t of tests) delete next[t.id];
-        return next;
-      });
-    }
-  }, [handleEvent]);
+    activeRun.current = { token, handle };
+  }, []);
 
   const stop = useCallback(() => {
-    if (activeRun.current) api.cancelRun(activeRun.current.id).catch(() => {});
+    activeRun.current?.handle.cancel();
   }, []);
 
-  useEffect(() => saveLayout(layout), [layout]);
-  useEffect(() => saveTabs(savedTabs), [savedTabs]);
+  useEffect(() => writeLocal(LOCAL_KEYS.layout, layout), [layout]);
+  useEffect(() => writeLocal(LOCAL_KEYS.tabs, savedTabs), [savedTabs]);
   const tabs = visibleTabs(savedTabs, problem.files);
   const activeFile = tabs.active;
   const fileNames = useMemo(() => [SOURCE, ...Object.keys(problem.files)], [problem.files]);
@@ -232,14 +148,8 @@ export default function App({ workspace }: { workspace: Workspace }) {
   }, [workspace, saver]);
 
   const setFile = useCallback((name: string, text: string | null) => {
-    const files = { ...problemRef.current.files };
-    if (text === null) delete files[name];
-    else {
-      const room = fileRoom(files, name);
-      files[name] = text.length > room ? text.slice(0, room) : text;
-    }
-    update({ files });
-  }, [update]);
+    commit(withFile(problemRef.current, name, text));
+  }, [commit]);
 
   const openFile = useCallback((name: string) => {
     setTabs((t) => openTab(t, name));
@@ -248,18 +158,18 @@ export default function App({ workspace }: { workspace: Workspace }) {
 
   const newFile = useCallback(() => {
     const files = problemRef.current.files;
-    if (Object.keys(files).length >= MAX_FILES) return;
+    if (Object.keys(files).length >= LIMITS.maxFiles) return;
     const name = nextInputName(files);
     setFile(name, '');
     openFile(name);
   }, [setFile, openFile]);
 
   const renameFile = useCallback((from: string, to: string) => {
-    const files = problemRef.current.files;
-    if (!hasFile(files, from) || nameProblem(to, files, from)) return;
-    update({ files: Object.fromEntries(Object.entries(files).map(([n, text]) => [n === from ? to : n, text])) });
+    const next = withRenamedFile(problemRef.current, from, to);
+    if (!next) return;
+    commit(next);
     setTabs((t) => renameTab(t, from, to));
-  }, [update]);
+  }, [commit]);
 
   const deleteFile = useCallback((name: string) => {
     const text = fileText(problemRef.current.files, name);
@@ -272,7 +182,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
   const bridge = useMemo<session.Bridge>(() => ({
     source: () => problemRef.current.source,
     std: () => problemRef.current.std,
-    memoryMb: () => problemRef.current.memory_limit_mb,
+    memoryMb: () => problemRef.current.memoryLimitMb,
     files: () => problemRef.current.files,
     setFile,
     openFile,
@@ -295,7 +205,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
     if (view === 'terminal') focusTerminal();
   }, [focusTerminal]);
 
-  const resetLayout = useCallback(() => setLayout(defaultLayout()), []);
+  const resetLayout = useCallback(() => setLayout(defaultLayout(window.innerWidth)), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -310,7 +220,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
       if (!(e.metaKey || e.ctrlKey) || document.querySelector('dialog[open]')) return;
       if (e.key === 'Enter') {
         e.preventDefault();
-        void run(e.shiftKey ? 'failing' : 'all');
+        run(e.shiftKey ? 'failing' : 'all');
       } else if (e.key.toLowerCase() === 's') {
         e.preventDefault();
         download();
@@ -320,26 +230,21 @@ export default function App({ workspace }: { workspace: Workspace }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [run, download, showView]);
 
-  const updateCase = (id: string, patch: Partial<TestCase>) =>
-    update({ tests: problemRef.current.tests.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
+  const updateCase = (id: string, patch: Partial<TestCase>) => commit(withCaseChanged(problemRef.current, id, patch));
 
   const addCase = () => {
     const id = newCaseId();
-    update({ tests: [...problemRef.current.tests, { id, input: '', expected: '' }] });
+    commit(withCase(problemRef.current, id));
     requestAnimationFrame(() => cardRefs.current[id]?.scrollIntoView({ block: 'nearest' }));
   };
 
   const removeCase = (id: string) => {
-    update({ tests: problemRef.current.tests.filter((t) => t.id !== id) });
-    setCases((c) => {
-      const next = { ...c };
-      delete next[id];
-      return next;
-    });
+    commit(withoutCase(problemRef.current, id));
+    setRunState((s) => forgetCase(s, id));
   };
 
   const copyOutputToExpected = (id: string) => {
-    const s = cases[id];
+    const s = runState.cases[id];
     if (s?.status === 'done' && s.result.stdout !== undefined) updateCase(id, { expected: s.result.stdout });
   };
 
@@ -355,21 +260,14 @@ export default function App({ workspace }: { workspace: Workspace }) {
     }
   };
 
-  useEffect(() => savePrefs(prefs), [prefs]);
+  useEffect(() => writeLocal(LOCAL_KEYS.prefs, prefs), [prefs]);
 
   const resetEditorSettings = () => {
     if (prefsRef.current.template !== null && !confirm('Reset the editor settings? Your custom template is replaced by the default one.')) return;
-    updatePrefs(defaultPrefs());
+    updatePrefs(DEFAULT_PREFS);
   };
 
-  const defaults = freshProblem('');
-  const problemSettingsAreDefault = (['time_limit_ms', 'memory_limit_mb', 'checker', 'eps'] as const).every((k) => problem[k] === defaults[k]);
-  const resetProblemSettings = () => update({
-    time_limit_ms: defaults.time_limit_ms,
-    memory_limit_mb: defaults.memory_limit_mb,
-    checker: defaults.checker,
-    eps: defaults.eps,
-  });
+  const resetProblemSettings = () => commit(withDefaultSettings(problemRef.current));
 
   useEffect(() => {
     const onHidden = () => {
@@ -384,21 +282,14 @@ export default function App({ workspace }: { workspace: Workspace }) {
     };
   }, [saver]);
 
-  const markers = useMemo<Diagnostic[]>(() => {
-    const out = [...(compile?.diagnostics ?? [])];
-    const firstRuntime = problem.tests
-      .map((t) => cases[t.id])
-      .find((s) => s?.status === 'done' && s.result.diagnostics?.length);
-    if (firstRuntime?.status === 'done') out.push(...(firstRuntime.result.diagnostics ?? []));
-    return out;
-  }, [compile, cases, problem.tests]);
-
-  const busy = phase === 'compiling' || phase === 'running';
+  const { compile, cases, caseIds: runIds, phase, summary, error: runError } = runState;
+  const markers = compile?.diagnostics ?? NO_MARKERS;
+  const busy = isBusy(runState);
   const firstError = compile?.diagnostics.find((d) => d.severity === 'error');
   const compileSummary = compile && !compile.ok
     ? (firstError ? `Line ${firstError.line}: ${firstError.message}` : compile.reason)
     : null;
-  const { errors, warnings } = problemCounts(compile);
+  const { errors, warnings } = countDiagnostics(compile?.diagnostics ?? []);
 
   const checkName = (name: string, current: string) => nameProblem(name, problem.files, current);
 
@@ -423,11 +314,11 @@ export default function App({ workspace }: { workspace: Workspace }) {
           {busy ? (
             <button type="button" className="run stop" onClick={stop}><Icon name="debug-stop" />Stop</button>
           ) : (
-            <button type="button" className="run" onClick={() => run('all')} title={`${modKey}+Enter`}>
+            <button type="button" className="run" onClick={() => run('all')} title={`${MOD_KEY}+Enter`}>
               <Icon name="play" />Run all cases
             </button>
           )}
-          <span className="toolbar-hint">{modKey}+Enter</span>
+          <span className="toolbar-hint">{MOD_KEY}+Enter</span>
         </div>
         <VerdictStrip
           tests={problem.tests}
@@ -450,7 +341,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
               canRemove={problem.tests.length > 1}
               onChange={(patch) => updateCase(t.id, patch)}
               onRemove={() => removeCase(t.id)}
-              onRun={() => run(t.id)}
+              onRun={() => run({ caseId: t.id })}
               onUseOutput={() => copyOutputToExpected(t.id)}
             />
           ))}
@@ -472,10 +363,10 @@ export default function App({ workspace }: { workspace: Workspace }) {
 
   const viewActions = (view: ViewId) => {
     if (view === 'files') {
-      const full = Object.keys(problem.files).length >= MAX_FILES;
+      const full = Object.keys(problem.files).length >= LIMITS.maxFiles;
       return (
         <button type="button" className="area-action" onClick={newFile} disabled={full}
-          title={full ? `A problem can have at most ${MAX_FILES} files` : 'New file'} aria-label="New file">
+          title={full ? `A problem can have at most ${LIMITS.maxFiles} files` : 'New file'} aria-label="New file">
           <Icon name="new-file" />
         </button>
       );
@@ -534,7 +425,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
         </div>
 
         <div className="title-group">
-          <button type="button" className="tb-button" onClick={download} title={`Downloads ${fileName(problem.name)} (${modKey}+S)`}>
+          <button type="button" className="tb-button" onClick={download} title={`Downloads ${downloadName(problem.name)} (${MOD_KEY}+S)`}>
             <Icon name="desktop-download" />Download .cpp
           </button>
           <button type="button" className="tb-button" onClick={() => setSettingsOpen(true)}>
@@ -557,7 +448,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
           onSelect: openFile,
           onClose: (name) => setTabs((t) => closeTab(t, name)),
           onNew: newFile,
-          canCreate: Object.keys(problem.files).length < MAX_FILES,
+          canCreate: Object.keys(problem.files).length < LIMITS.maxFiles,
           check: checkName,
           onRename: renameFile,
         }}
@@ -602,9 +493,9 @@ export default function App({ workspace }: { workspace: Workspace }) {
         onPrefsChange={updatePrefs}
         onEditTemplate={() => setTemplateOpen(true)}
         onClose={() => setSettingsOpen(false)}
-        problemIsDefault={problemSettingsAreDefault}
-        prefsAreDefault={isDefaultPrefs(prefs)}
-        layoutIsDefault={sameLayout(layout, defaultLayout())}
+        problemIsDefault={settingsAreDefault(problem)}
+        prefsAreDefault={samePrefs(prefs, DEFAULT_PREFS)}
+        layoutIsDefault={sameLayout(layout, defaultLayout(window.innerWidth))}
         onResetProblem={resetProblemSettings}
         onResetEditor={resetEditorSettings}
         onResetLayout={resetLayout}

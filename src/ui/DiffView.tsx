@@ -1,8 +1,6 @@
-import type { CaseResult } from '../core/types';
+import type { DiffWindow } from '../core/run';
 
-type Diff = NonNullable<CaseResult['diff']>;
-
-export function DiffView({ diff }: { diff: Diff }) {
+export function DiffView({ diff }: { diff: DiffWindow }) {
   const rows = diff.rows;
   if (!rows.length) return null;
   return (
@@ -17,14 +15,14 @@ export function DiffView({ diff }: { diff: Diff }) {
           role="row"
           className={`diff-row${r.differs ? ' differs' : ''}${r.anchor ? ' anchor' : ''}`}
         >
-          <span className="ln">{r.exp_no ?? ''}</span>
-          <code className="cell">{r.exp ?? <em className="none">no line</em>}</code>
-          <span className="ln">{r.act_no ?? ''}</span>
-          <code className="cell">{r.act ?? <em className="none">no line</em>}</code>
+          <span className="ln">{r.expectedNo ?? ''}</span>
+          <code className="cell">{r.expected ?? <em className="none">no line</em>}</code>
+          <span className="ln">{r.actualNo ?? ''}</span>
+          <code className="cell">{r.actual ?? <em className="none">no line</em>}</code>
         </div>
       ))}
       <div className="diff-foot">
-        Around the first mismatch. Expected has {diff.expected_lines} lines, yours has {diff.actual_lines}.
+        Around the first mismatch. Expected has {diff.expectedLines} lines, yours has {diff.actualLines}.
       </div>
     </div>
   );

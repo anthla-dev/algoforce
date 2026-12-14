@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
-import { TEMPLATE_MAX_CHARS, type EditorPrefs } from '../core/prefs';
+import { LIMITS } from '../core/limits';
+import type { EditorPrefs } from '../core/prefs';
 import { applyIndent, editorOptions } from './widgets/CodeEditor';
 import { CPP, EDITOR_THEME } from './widgets/editor-theme';
 
@@ -31,7 +32,7 @@ export function TemplateDialog({ open, value, defaultValue, prefs, onSave, onClo
     applyIndent(editor, prefs.tabSize);
     editor.focus();
   };
-  const tooLong = draft.length > TEMPLATE_MAX_CHARS;
+  const tooLong = draft.length > LIMITS.templateChars;
 
   const save = () => {
     onSave(draft === defaultValue ? null : draft);
@@ -60,7 +61,7 @@ export function TemplateDialog({ open, value, defaultValue, prefs, onSave, onClo
         </div>
         {tooLong && (
           <p className="template-error" role="alert">
-            The template is {draft.length.toLocaleString()} characters. Shorten it to {TEMPLATE_MAX_CHARS.toLocaleString()} or fewer to save it.
+            The template is {draft.length.toLocaleString()} characters. Shorten it to {LIMITS.templateChars.toLocaleString()} or fewer to save it.
           </p>
         )}
         <footer className="template-actions">

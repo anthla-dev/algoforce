@@ -1,4 +1,6 @@
-import { ConsoleStdout, WASI, WASIProcExit, wasi } from '@bjorn3/browser_wasi_shim';
+import { ConsoleStdout, Fd, WASI, WASIProcExit, wasi } from '@bjorn3/browser_wasi_shim';
+import type { ProgramExit, Trap } from '../core/protocol';
+import { OVERFLOW_FLAG } from '../core/stackcheck';
 
 export class OutputLimit extends Error {}
 
@@ -22,10 +24,12 @@ export function join(chunks: Uint8Array[], total: number): Uint8Array {
   return out;
 }
 
+export const post = (message: unknown, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(message, transfer);
+
 type Promising = (f: () => void) => () => Promise<void>;
 const promising = (WebAssembly as unknown as { promising?: Promising }).promising;
 
-export async function runProgram(runtime: WASI, instance: WebAssembly.Instance): Promise<number> {
+async function start(runtime: WASI, instance: WebAssembly.Instance): Promise<number> {
   if (!promising) return runtime.start(instance as never);
   (runtime as unknown as { inst: WebAssembly.Instance }).inst = instance;
   try {
@@ -37,13 +41,37 @@ export async function runProgram(runtime: WASI, instance: WebAssembly.Instance):
   }
 }
 
-export function trapKind(err: unknown, overflowed: boolean): string {
-  if (err instanceof OutputLimit) return 'OLE';
-  if (overflowed) return 'STACK_OVERFLOW';
-  const msg = String((err as Error)?.message ?? err);
-  if (/call stack|too much recursion/i.test(msg)) return 'STACK';
-  if (/out of bounds|memory access/i.test(msg)) return 'SIGSEGV';
-  if (/divide by zero|remainder by zero|integer overflow|unrepresentable/i.test(msg)) return 'SIGFPE';
-  if (/unreachable/i.test(msg)) return 'SIGABRT';
-  return `ERROR:${msg}`;
+function trapOf(err: unknown, overflowed: boolean): Trap {
+  const message = String((err as Error)?.message ?? err);
+  if (err instanceof OutputLimit) return { kind: 'OLE', message };
+  if (overflowed) return { kind: 'STACK_OVERFLOW', message };
+  if (/call stack|too much recursion/i.test(message)) return { kind: 'STACK', message };
+  if (/out of bounds|memory access/i.test(message)) return { kind: 'SIGSEGV', message };
+  if (/divide by zero|remainder by zero|integer overflow|unrepresentable/i.test(message)) return { kind: 'SIGFPE', message };
+  if (/unreachable/i.test(message)) return { kind: 'SIGABRT', message };
+  return { kind: 'ERROR', message };
+}
+
+export async function runWasm(wasm: Uint8Array, fds: Fd[], onStart: () => void): Promise<ProgramExit> {
+  let instance: WebAssembly.Instance | null = null;
+  let exit = 0;
+  let trap: Trap | null = null;
+  let wallMs = 0;
+  try {
+    const runtime = new WASI(['main'], [], fds);
+    const module = await WebAssembly.compile(wasm as BufferSource);
+    instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: runtime.wasiImport as never });
+    onStart();
+    const startedAt = performance.now();
+    try {
+      exit = await start(runtime, instance);
+    } finally {
+      wallMs = Math.round(performance.now() - startedAt);
+    }
+  } catch (err) {
+    const flag = instance?.exports[OVERFLOW_FLAG] as WebAssembly.Global | undefined;
+    trap = trapOf(err, flag?.value === 1);
+  }
+  const memory = instance?.exports.memory as WebAssembly.Memory | undefined;
+  return { exit, trap, wallMs, memoryBytes: memory?.buffer.byteLength ?? 0 };
 }

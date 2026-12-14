@@ -1,12 +1,10 @@
 import { useState } from 'react';
-import { SOURCE } from '../core/gpp';
-import { fileText } from '../core/command';
-import { isCpp } from '../core/tabs';
+import { SOURCE, fileText, isCpp, type Files } from '../core/files';
 import { CppIcon, Icon } from './Icon';
 import { RenameInput } from './RenameInput';
 
 interface Props {
-  files: Record<string, string>;
+  files: Files;
   active: string;
   onOpen: (name: string) => void;
   onRename: (from: string, to: string) => void;
@@ -31,7 +29,7 @@ export function FilesView({ files, active, onOpen, onRename, onDelete, check }: 
             aria-selected={name === active}
             tabIndex={0}
             className={`explorer-row${name === active ? ' active' : ''}`}
-            title={name === SOURCE ? 'main.cpp, your solution' : `${name}, ${(fileText(files, name) ?? '').length.toLocaleString()} characters`}
+            title={name === SOURCE ? `${SOURCE}, your solution` : `${name}, ${(fileText(files, name) ?? '').length.toLocaleString()} characters`}
             onClick={() => onOpen(name)}
             onKeyDown={(e) => {
               if (renaming) return;
@@ -72,7 +70,7 @@ export function FilesView({ files, active, onOpen, onRename, onDelete, check }: 
       </ul>
       {names.length === 1 && (
         <p className="view-empty explorer-hint">
-          Add a test input with New file. It opens as in1 beside main.cpp, and the terminal can read it: ./main &lt; in1
+          Add a test input with New file. It opens as in1 beside {SOURCE}, and the terminal can read it: ./main &lt; in1
         </p>
       )}
     </div>

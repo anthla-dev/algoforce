@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import { editor as monacoEditor } from 'monaco-editor';
-import type { Diagnostic } from '../../core/types';
+import type { Diagnostic } from '../../core/diagnostics';
 import type { EditorPrefs } from '../../core/prefs';
+import { MONO_FONT, lineHeightFor } from '../../services/platform';
 import { CPP, EDITOR_THEME } from './editor-theme';
-import { MONO_FONT, lineHeightFor } from '../../palette';
 import { setCursor } from '../../cursor';
 import { enclosingScopes } from '../../core/symbols';
 

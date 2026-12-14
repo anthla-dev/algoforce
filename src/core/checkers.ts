@@ -1,4 +1,4 @@
-import type { Checker } from './types';
+import type { Checker } from './problem';
 
 export interface CheckResult { ok: boolean; message: string; expectedLine: number | null; actualLine: number | null }
 

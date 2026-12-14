@@ -1,16 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { LIMITS } from '../core/limits';
-import { FONT_SIZE, type EditorPrefs, type TabSize } from '../core/prefs';
-import { DEFAULT_FONT_SIZE } from '../palette';
-import type { Checker, Problem } from '../core/types';
-
-const CHECKERS: { id: Checker; label: string }[] = [
-  { id: 'tokens', label: 'Tokens (whitespace ignored)' },
-  { id: 'tokens_ci', label: 'Tokens, ignore case' },
-  { id: 'float', label: 'Numbers with tolerance' },
-  { id: 'lines', label: 'Lines, ignore trailing spaces' },
-  { id: 'exact', label: 'Exact' },
-];
+import { FONT_SIZE, TAB_SIZES, type EditorPrefs } from '../core/prefs';
+import { CHECKERS, type Checker, type Problem } from '../core/problem';
+import { DEFAULT_FONT_SIZE } from '../services/platform';
 
 interface NumberFieldProps {
   id: string;
@@ -121,11 +113,11 @@ export function SettingsDialog({
           </p>
           <div className="fields">
             <label htmlFor="set-time">Time limit</label>
-            <NumberField id="set-time" value={problem.time_limit_ms} min={LIMITS.minTimeMs} max={LIMITS.maxTimeMs} step={100} unit="ms"
-              onCommit={(time_limit_ms) => onProblemChange({ time_limit_ms })} />
+            <NumberField id="set-time" value={problem.timeLimitMs} min={LIMITS.minTimeMs} max={LIMITS.maxTimeMs} step={100} unit="ms"
+              onCommit={(timeLimitMs) => onProblemChange({ timeLimitMs })} />
             <label htmlFor="set-memory">Memory limit</label>
-            <NumberField id="set-memory" value={problem.memory_limit_mb} min={LIMITS.minMemoryMb} max={LIMITS.maxMemoryMb} step={16} unit="MB"
-              onCommit={(memory_limit_mb) => onProblemChange({ memory_limit_mb })} />
+            <NumberField id="set-memory" value={problem.memoryLimitMb} min={LIMITS.minMemoryMb} max={LIMITS.maxMemoryMb} step={16} unit="MB"
+              onCommit={(memoryLimitMb) => onProblemChange({ memoryLimitMb })} />
             <label htmlFor="set-compare">Compare output</label>
             <select id="set-compare" value={problem.checker}
               onChange={(e) => onProblemChange({ checker: e.target.value as Checker })}>
@@ -157,7 +149,7 @@ export function SettingsDialog({
           <div className="fields">
             <span className="field-label" id="set-tab-label">Tab size</span>
             <div className="choices" role="radiogroup" aria-labelledby="set-tab-label">
-              {([2, 4] as TabSize[]).map((n) => (
+              {TAB_SIZES.map((n) => (
                 <label key={n}>
                   <input type="radio" name="tab-size" checked={prefs.tabSize === n}
                     onChange={() => onPrefsChange({ tabSize: n })} />

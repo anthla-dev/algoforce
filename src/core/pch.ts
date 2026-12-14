@@ -1,6 +1,4 @@
-export const PCH_PATH = 'bits/stdc++.h.pch';
-
-export type PchManifest = { files: Record<string, string>; names: string[] };
+const PCH_PATH = 'bits/stdc++.h.pch';
 
 const BITS_INCLUDE = /^#[ \t]*include[ \t]*<bits\/stdc\+\+\.h>/;
 const SAFE_MACRO = /^[A-Z][A-Z0-9_]*$/;

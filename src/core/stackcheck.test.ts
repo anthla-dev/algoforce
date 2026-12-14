@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ConsoleStdout, File, OpenFile, WASI } from '@bjorn3/browser_wasi_shim';
 import * as yowasp from '@yowasp/clang';
-import { clangArgs } from './flags';
+import { clangArgs } from './toolchain';
 import STDCXX_H from '../workers/stdc++.h?raw';
 import { addStackCheck, OVERFLOW_FLAG } from './stackcheck';
 

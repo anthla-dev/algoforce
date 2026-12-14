@@ -1,9 +1,13 @@
-import { compileProgram } from './judge';
-import type { Standard } from '../core/types';
-import { COMPILERS, SOURCE, planCompile } from '../core/gpp';
-import { fileText, hasFile, isFileName, parse, type Command } from '../core/command';
-import { MAX_FILES, fileRoom } from '../core/files';
+import { parse, type Command } from '../core/command';
+import { SOURCE, fileRoom, fileText, hasFile, isFileName, withoutDotSlash, type Files } from '../core/files';
+import { formatBytes } from '../core/format';
+import { COMPILERS, planCompile } from '../core/gpp';
+import { KB, LIMITS, MB } from '../core/limits';
+import type { Standard } from '../core/problem';
+import type { Trap } from '../core/protocol';
+import { compile } from './compiler';
 import { canTypeInput, spawn, type ExitInfo } from './process';
+import { LOCAL_KEYS, readLocal, writeLocal } from './storage';
 
 export interface ShellHost {
   write: (text: string) => void;
@@ -12,7 +16,7 @@ export interface ShellHost {
   source: () => string;
   std: () => Standard;
   memoryMb: () => number;
-  files: () => Record<string, string>;
+  files: () => Files;
   setFile: (name: string, text: string | null) => void;
   openFile: (name: string) => void;
 }
@@ -39,12 +43,8 @@ interface Input {
 const PROMPT = '\x1b[32m$\x1b[0m ';
 const PROMPT_LEN = 2;
 const HINT = 'type help to see the commands';
-const HISTORY_KEY = 'algoforce.history';
 const HISTORY_MAX = 200;
 const HISTORY_LINE_MAX = 4096;
-const COMMAND_MAX = 16 * 1024;
-const TERMINAL_CAP = 2 * 1024 * 1024;
-const OUTPUT_LIMIT = 64 * 1024 * 1024;
 const BUILTINS = ['cat', 'cd', 'clear', 'code', 'echo', 'help', 'ls', 'rm', 'time'];
 
 const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
@@ -63,15 +63,15 @@ const HELP = [
   '',
 ].join('\n');
 
-function trapMessage(trap: string, ubsan: boolean) {
-  switch (trap) {
+function trapMessage(trap: Trap, ubsan: boolean) {
+  switch (trap.kind) {
     case 'SIGSEGV': return 'Segmentation fault (out-of-bounds memory access)';
     case 'SIGFPE': return 'Floating point exception (division by zero)';
     case 'SIGABRT': return ubsan ? 'Aborted (undefined behavior, or a failed check)' : 'Aborted';
     case 'STACK':
     case 'STACK_OVERFLOW': return 'Stack overflow (recursion too deep)';
-    case 'OLE': return 'Output limit exceeded (more than 64 MB)';
-    default: return `Runtime error: ${trap.replace(/^ERROR:/, '')}`;
+    case 'OLE': return `Output limit exceeded (more than ${formatBytes(LIMITS.outputBytes)})`;
+    case 'ERROR': return `Runtime error: ${trap.message}`;
   }
 }
 
@@ -114,12 +114,8 @@ function splitKeys(data: string): string[] {
 const printable = (k: string) => !k.startsWith('\x1b') && k >= ' ' && k !== '\x7f';
 
 function loadHistory(): string[] {
-  try {
-    const h = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]');
-    return Array.isArray(h) ? h.filter((x) => typeof x === 'string').slice(-HISTORY_MAX) : [];
-  } catch {
-    return [];
-  }
+  const h = readLocal(LOCAL_KEYS.history);
+  return Array.isArray(h) ? h.filter((x): x is string => typeof x === 'string').slice(-HISTORY_MAX) : [];
 }
 
 export class Shell {
@@ -185,10 +181,10 @@ export class Shell {
     }
     this.flushEcho();
     if (this.tooLong && this.mode === 'prompt') {
-      const size = this.tooLong < 1048576 ? `${Math.ceil(this.tooLong / 1024)} KB` : `${(this.tooLong / 1048576).toFixed(1)} MB`;
+      const size = this.tooLong < MB ? `${Math.ceil(this.tooLong / KB)} KB` : `${(this.tooLong / MB).toFixed(1)} MB`;
       this.tooLong = 0;
       this.render();
-      this.out(`\n${dim(`[that paste is ${size}, too long for a command (16 KB at most), so it was left out; for a big input, paste it into a file tab, then run ./main < in1]`)}\n`);
+      this.out(`\n${dim(`[that paste is ${size}, too long for a command (${formatBytes(LIMITS.commandChars)} at most), so it was left out; for a big input, paste it into a file tab, then run ./main < in1]`)}\n`);
       this.render(true);
     } else if (this.dirty && this.mode === 'prompt') this.render();
   }
@@ -263,7 +259,7 @@ export class Shell {
   private promptKey(k: string) {
     const { line, cursor } = this;
     if (printable(k)) {
-      if (line.length + k.length > COMMAND_MAX) {
+      if (line.length + k.length > LIMITS.commandChars) {
         this.tooLong = k.length;
         return;
       }
@@ -437,9 +433,7 @@ export class Shell {
     if (!line.trim() || line.length > HISTORY_LINE_MAX || this.history[this.history.length - 1] === line) return;
     this.history.push(line);
     if (this.history.length > HISTORY_MAX) this.history.splice(0, this.history.length - HISTORY_MAX);
-    try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(this.history));
-    } catch {}
+    writeLocal(LOCAL_KEYS.history, this.history);
   }
 
   private async execute(line: string) {
@@ -466,7 +460,7 @@ export class Shell {
 
   private readFile(name: string): string | null {
     if (name === SOURCE || name === `./${SOURCE}`) return this.host.source();
-    return fileText(this.host.files(), name.replace(/^\.\//, '')) ?? null;
+    return fileText(this.host.files(), withoutDotSlash(name)) ?? null;
   }
 
   private terminalSink(): Sink {
@@ -476,9 +470,9 @@ export class Shell {
       terminal: true,
       write: (text) => {
         if (cut) return;
-        if (shown + text.length > TERMINAL_CAP) {
-          this.out(text.slice(0, TERMINAL_CAP - shown));
-          this.out(`\n${dim('[output cut off after 2 MB in the terminal; use > FILE to keep all of it]')}\n`);
+        if (shown + text.length > LIMITS.terminalChars) {
+          this.out(text.slice(0, LIMITS.terminalChars - shown));
+          this.out(`\n${dim(`[output cut off after ${formatBytes(LIMITS.terminalChars)} in the terminal; use > FILE to keep all of it]`)}\n`);
           cut = true;
           return;
         }
@@ -490,11 +484,11 @@ export class Shell {
   }
 
   private fileSink(target: { file: string; append: boolean }): Sink | string {
-    const name = target.file.replace(/^\.\//, '');
+    const name = withoutDotSlash(target.file);
     if (name === SOURCE) return `algoforce: ${SOURCE} is the editor's code and can't be written here`;
     if (!isFileName(name)) return `algoforce: ${target.file}: can't create a file with that name`;
     const files = this.host.files();
-    if (!hasFile(files, name) && Object.keys(files).length >= MAX_FILES) return `algoforce: ${name}: too many files (at most ${MAX_FILES}); rm some first`;
+    if (!hasFile(files, name) && Object.keys(files).length >= LIMITS.maxFiles) return `algoforce: ${name}: too many files (at most ${LIMITS.maxFiles}); rm some first`;
     let text = target.append ? fileText(files, name) ?? '' : '';
     const room = fileRoom(files, name);
     if (text.length > room) text = text.slice(0, room);
@@ -515,8 +509,8 @@ export class Shell {
         if (problem !== this.problem) return;
         this.host.setFile(name, text);
         if (cut) {
-          const why = room < 4 * 1024 * 1024 ? 'files can hold 32 MB in all' : 'a file can hold 4 MB';
-          this.out(`${dim(`[${name} was cut off at ${(room / 1048576).toFixed(1)} MB: ${why}]`)}\n`);
+          const why = room < LIMITS.fileChars ? `files can hold ${formatBytes(LIMITS.totalFileChars)} in all` : `a file can hold ${formatBytes(LIMITS.fileChars)}`;
+          this.out(`${dim(`[${name} was cut off at ${(room / MB).toFixed(1)} MB: ${why}]`)}\n`);
         }
       },
     };
@@ -578,7 +572,7 @@ export class Shell {
         const force = args.some((a) => /^-\w*f/.test(a));
         let status = 0;
         for (const a of args.filter((x) => !x.startsWith('-'))) {
-          const n = a.replace(/^\.\//, '');
+          const n = withoutDotSlash(a);
           if (n === SOURCE) status = this.fail(`rm: ${SOURCE} is the editor's code and can't be removed`);
           else if (this.programs.delete(n)) continue;
           else if (hasFile(this.host.files(), n)) this.host.setFile(n, null);
@@ -590,7 +584,7 @@ export class Shell {
         if (!args.length) return this.fail('code: name a file to open, like code in1');
         let status = 0;
         for (const a of args) {
-          const name = a.replace(/^\.\//, '');
+          const name = withoutDotSlash(a);
           if (name === SOURCE) {
             this.host.openFile(name);
             continue;
@@ -605,8 +599,8 @@ export class Shell {
           }
           const files = this.host.files();
           if (!hasFile(files, name)) {
-            if (Object.keys(files).length >= MAX_FILES) {
-              status = this.fail(`code: ${name}: too many files (at most ${MAX_FILES}); rm some first`);
+            if (Object.keys(files).length >= LIMITS.maxFiles) {
+              status = this.fail(`code: ${name}: too many files (at most ${LIMITS.maxFiles}); rm some first`);
               continue;
             }
             this.host.setFile(name, '');
@@ -632,7 +626,7 @@ export class Shell {
     if (COMPILERS.includes(name)) return this.compile(name, args);
     const program = this.findProgram(name);
     if (program) return this.exec(program, stdin, sink);
-    const plain = name.replace(/^\.\//, '');
+    const plain = withoutDotSlash(name);
     if (plain === SOURCE || hasFile(this.host.files(), plain)) return this.fail(`algoforce: ${name}: Permission denied`, 126);
     if (name.startsWith('./')) return this.fail(`algoforce: ${name}: No such file or directory`, 127);
     const compiled = [...this.programs.keys()];
@@ -643,7 +637,7 @@ export class Shell {
   }
 
   private findProgram(name: string): Program | null {
-    const plain = name.replace(/^\.\//, '');
+    const plain = withoutDotSlash(name);
     return this.programs.get(plain) ?? this.programs.get(`${plain}.exe`) ?? this.programs.get(plain.replace(/\.exe$/, '')) ?? null;
   }
 
@@ -671,7 +665,7 @@ export class Shell {
     for (const note of plan.notes) this.out(`${dim(`${name}: note: ${note}`)}\n`);
     this.host.write(dim(`compiling ${plan.source}…`));
     const problem = this.problem;
-    const job = compileProgram(this.readFile(plan.source) ?? '', plan.args, plan.source);
+    const job = compile(this.readFile(plan.source) ?? '', plan.args, plan.source);
     this.interrupt = job.cancel;
     const res = await job.result;
     this.interrupt = null;
@@ -696,7 +690,6 @@ export class Shell {
     const proc = spawn(program.wasm, {
       stdin: stdin === null ? 'tty' : new TextEncoder().encode(stdin),
       memoryMb: program.memoryMb,
-      outputLimit: OUTPUT_LIMIT,
       onOutput: (fd, data) => {
         const text = decoders[fd].decode(data, { stream: true });
         if (fd === 1) sink.write(text);
@@ -721,7 +714,7 @@ export class Shell {
     if (!this.atLineStart && (info.killed || info.error || info.trap || info.exit)) this.out('\n');
     if (info.killed) return this.fail('^C', 130);
     if (info.error) return this.fail(`algoforce: ${info.error}`);
-    if (info.trap) return this.fail(red(trapMessage(info.trap, program.ubsan)), info.trap === 'OLE' ? 1 : 134);
+    if (info.trap) return this.fail(red(trapMessage(info.trap, program.ubsan)), info.trap.kind === 'OLE' ? 1 : 134);
     if (info.exit !== 0) this.out(`${dim(`exit code ${info.exit}`)}\n`);
     return info.exit;
   }

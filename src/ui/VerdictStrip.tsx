@@ -1,12 +1,15 @@
-import type { CaseState, DoneEvent, RunPhase, TestCase } from '../core/types';
-import { VERDICTS, formatMemory, formatTime, modKey, tone } from '../core/verdicts';
+import { formatMemory, formatTime } from '../core/format';
+import type { TestCase } from '../core/problem';
+import type { CaseState, RunPhase, RunSummary } from '../core/run';
+import { VERDICT_LABELS, verdictTone } from '../core/verdicts';
+import { MOD_KEY } from '../services/platform';
 
 interface Props {
   tests: TestCase[];
   cases: Record<string, CaseState>;
   runIds: string[];
   phase: RunPhase;
-  summary: DoneEvent | null;
+  summary: RunSummary | null;
   compileReason: string | null;
   languageName: string;
   error: string | null;
@@ -21,15 +24,15 @@ function headline({ tests, cases, runIds, phase, summary, compileReason, languag
     return { tone: 'pending', title: `Running case ${Math.min(finished + 1, total)} of ${total}`, sub: languageName };
   }
   if (phase === 'done' && summary) {
-    const stats = `${summary.passed} of ${summary.total} accepted. Slowest ${formatTime(summary.max_time_ms)}, peak ${formatMemory(summary.max_memory_kb)}.`;
+    const stats = `${summary.passed} of ${summary.total} accepted. Slowest ${formatTime(summary.maxTimeMs)}, peak ${formatMemory(summary.maxMemoryKb)}.`;
     if (summary.verdict === 'CE') return { tone: 'ce', title: 'Compilation error', sub: compileReason ?? 'See the compiler output below the editor.' };
     if (summary.verdict === 'AC') return { tone: 'ac', title: 'Accepted', sub: stats };
     if (summary.verdict === 'RAN') return { tone: 'ran', title: 'Finished', sub: `${stats} Cases without expected output were only run.` };
     if (summary.verdict === 'SKIP') return { tone: 'skip', title: 'Stopped', sub: `${stats} The run stopped before every case finished.` };
-    const n = tests.findIndex((t) => t.id === summary.first_failed) + 1;
-    return { tone: tone(summary.verdict), title: `${VERDICTS[summary.verdict].label} on case ${n}`, sub: stats };
+    const n = tests.findIndex((t) => t.id === summary.firstFailed) + 1;
+    return { tone: verdictTone(summary.verdict), title: `${VERDICT_LABELS[summary.verdict]} on case ${n}`, sub: stats };
   }
-  return { tone: 'idle', title: 'Not run yet', sub: `${modKey}+Enter runs every case. ${modKey}+Shift+Enter reruns the ones that failed.` };
+  return { tone: 'idle', title: 'Not run yet', sub: `${MOD_KEY}+Enter runs every case. ${MOD_KEY}+Shift+Enter reruns the ones that failed.` };
 }
 
 const keepLastWordsTogether = (text: string) => text.replace(/ (\S+)$/, '\u00a0$1');

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isFileName, parse } from './command';
+import { parse } from './command';
+import { isFileName } from './files';
 
 const argvs = (line: string) => {
   const r = parse(line);

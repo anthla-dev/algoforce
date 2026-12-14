@@ -1,38 +1,57 @@
-import { newCaseId } from '../api';
-import { LIMITS, clamp } from '../core/limits';
-import { MAX_CASE_CHARS, MAX_FILES, MAX_FILE_CHARS, MAX_TOTAL_FILE_CHARS } from '../core/files';
-import { isFileName } from '../core/command';
-import type { Checker, Problem, Standard, TestCase } from '../core/types';
+import type { Problem } from '../core/problem';
+import { pickNewer, savedAt, toSaved, type SavedRecord } from '../core/saved-problem';
 
-const DB_NAME = 'algoforce-workspace';
-const STORE = 'workspace';
-const KEY = 'problem';
-const FORMAT = 1;
-const OPEN_TIMEOUT_MS = 3000;
-const SAVE_DELAY_MS = 300;
-const BACKUP_KEY = 'algoforce.unsaved';
-
-const CHECKERS: Record<Checker, true> = { tokens: true, tokens_ci: true, float: true, lines: true, exact: true };
-const STANDARDS: Record<Standard, true> = { 'c++20': true, 'c++23': true };
+export const LOCAL_KEYS = {
+  prefs: 'algoforce.settings',
+  tabs: 'algoforce.tabs',
+  layout: 'algoforce.layout',
+  history: 'algoforce.history',
+  unsaved: 'algoforce.unsaved',
+};
 
 export type SaveStatus = 'saved' | 'unavailable' | 'full' | 'failed';
 
-export interface Workspace {
+export interface SavedWorkspace {
   available: boolean;
   saved: unknown;
-  fromBackup?: boolean;
+  fromBackup: boolean;
 }
 
-export interface Saver {
+interface Saver {
   schedule: (problem: Problem) => void;
   flush: () => void;
   hide: () => void;
 }
 
-interface SavedRecord {
-  format: number;
-  savedAt: number;
-  problem: Problem;
+const DB_NAME = 'algoforce-workspace';
+const STORE = 'workspace';
+const KEY = 'problem';
+const OPEN_TIMEOUT_MS = 3000;
+const SAVE_DELAY_MS = 300;
+
+export function readLocal(key: string): unknown {
+  try {
+    const text = localStorage.getItem(key);
+    return text === null ? undefined : JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeLocal(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    return;
+  }
+}
+
+function removeLocal(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    return;
+  }
 }
 
 let connection: Promise<IDBDatabase> | null = null;
@@ -62,8 +81,6 @@ function connect(): Promise<IDBDatabase> {
   return connection;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
 function put(db: IDBDatabase, value: unknown): Promise<void> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
@@ -82,81 +99,20 @@ function get(db: IDBDatabase): Promise<unknown> {
   });
 }
 
-export const savedAt = (record: unknown) => (isRecord(record) && typeof record.savedAt === 'number' ? record.savedAt : 0);
-
-function readBackup(): unknown {
-  try {
-    const text = localStorage.getItem(BACKUP_KEY);
-    return text ? JSON.parse(text) : undefined;
-  } catch {
-    return undefined;
-  }
+function clearUnsaved(upTo: number) {
+  if (savedAt(readLocal(LOCAL_KEYS.unsaved)) <= upTo) removeLocal(LOCAL_KEYS.unsaved);
 }
 
-function writeBackup(record: SavedRecord) {
-  try {
-    localStorage.setItem(BACKUP_KEY, JSON.stringify(record));
-  } catch {}
-}
-
-function clearBackup(upTo: number) {
-  try {
-    if (localStorage.getItem(BACKUP_KEY) !== null && savedAt(readBackup()) <= upTo) localStorage.removeItem(BACKUP_KEY);
-  } catch {}
-}
-
-export function pickNewer(stored: unknown, backup: unknown): { saved: unknown; fromBackup: boolean } {
-  return backup !== undefined && savedAt(backup) > savedAt(stored) ? { saved: backup, fromBackup: true } : { saved: stored, fromBackup: false };
-}
-
-export function loadWorkspace(): Promise<Workspace> {
-  const unavailable: Workspace = { available: false, saved: undefined };
+export function loadSavedWorkspace(): Promise<SavedWorkspace> {
+  const unavailable: SavedWorkspace = { available: false, saved: undefined, fromBackup: false };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const read = connect()
     .then(get)
-    .then((stored): Workspace => ({ available: true, ...pickNewer(stored, readBackup()) }), () => unavailable);
-  const timeout = new Promise<Workspace>((resolve) => {
+    .then((stored): SavedWorkspace => ({ available: true, ...pickNewer(stored, readLocal(LOCAL_KEYS.unsaved)) }), () => unavailable);
+  const timeout = new Promise<SavedWorkspace>((resolve) => {
     timer = setTimeout(() => resolve(unavailable), OPEN_TIMEOUT_MS);
   });
   return Promise.race([read, timeout]).finally(() => clearTimeout(timer));
-}
-
-const numberIn = (v: unknown, min: number, max: number, fallback: number) =>
-  typeof v === 'number' && Number.isFinite(v) ? clamp(v, min, max) : fallback;
-
-export function restoreProblem(saved: unknown, fresh: Problem): Problem | null {
-  if (!isRecord(saved) || saved.format !== FORMAT || !isRecord(saved.problem)) return null;
-  const p = saved.problem;
-  const tests: TestCase[] = [];
-  const ids = new Set<string>();
-  for (const t of Array.isArray(p.tests) ? p.tests : []) {
-    if (tests.length >= LIMITS.maxCases) break;
-    if (!isRecord(t) || typeof t.input !== 'string') continue;
-    const id = typeof t.id === 'string' && /^[\w-]{1,64}$/.test(t.id) && t.id !== '__proto__' && !ids.has(t.id) ? t.id : newCaseId();
-    ids.add(id);
-    tests.push({ id, input: t.input.slice(0, MAX_CASE_CHARS), expected: typeof t.expected === 'string' ? t.expected.slice(0, MAX_CASE_CHARS) : null });
-  }
-  const files: Record<string, string> = {};
-  if (isRecord(p.files)) {
-    let total = 0;
-    for (const [name, text] of Object.entries(p.files)) {
-      if (Object.keys(files).length >= MAX_FILES) break;
-      if (!isFileName(name) || typeof text !== 'string') continue;
-      files[name] = text.slice(0, Math.min(MAX_FILE_CHARS, MAX_TOTAL_FILE_CHARS - total));
-      total += files[name].length;
-    }
-  }
-  return {
-    name: typeof p.name === 'string' ? p.name.slice(0, 500) : fresh.name,
-    time_limit_ms: numberIn(p.time_limit_ms, LIMITS.minTimeMs, LIMITS.maxTimeMs, fresh.time_limit_ms),
-    memory_limit_mb: numberIn(p.memory_limit_mb, LIMITS.minMemoryMb, LIMITS.maxMemoryMb, fresh.memory_limit_mb),
-    checker: typeof p.checker === 'string' && Object.hasOwn(CHECKERS, p.checker) ? (p.checker as Checker) : fresh.checker,
-    eps: numberIn(p.eps, 0, 1, fresh.eps),
-    std: typeof p.std === 'string' && Object.hasOwn(STANDARDS, p.std) ? (p.std as Standard) : fresh.std,
-    source: typeof p.source === 'string' ? p.source : fresh.source,
-    tests: tests.length ? tests : fresh.tests,
-    files,
-  };
 }
 
 export function createSaver(available: boolean, onStatus: (status: SaveStatus) => void, loadedAt = 0): Saver {
@@ -172,7 +128,7 @@ export function createSaver(available: boolean, onStatus: (status: SaveStatus) =
     timer = undefined;
     if (!pending) return;
     lastStamp = Math.max(Date.now(), lastStamp + 1);
-    const record: SavedRecord = { format: FORMAT, savedAt: lastStamp, problem: pending };
+    const record = toSaved(pending, lastStamp);
     newest = record;
     pending = null;
     const seq = ++latest;
@@ -181,7 +137,7 @@ export function createSaver(available: boolean, onStatus: (status: SaveStatus) =
       .then(
         () => {
           confirmed = Math.max(confirmed, record.savedAt);
-          clearBackup(confirmed);
+          clearUnsaved(confirmed);
           if (seq === latest) onStatus('saved');
         },
         (e) => {
@@ -202,7 +158,7 @@ export function createSaver(available: boolean, onStatus: (status: SaveStatus) =
     flush,
     hide() {
       flush();
-      if (newest && newest.savedAt > confirmed) writeBackup(newest);
+      if (newest && newest.savedAt > confirmed) writeLocal(LOCAL_KEYS.unsaved, newest);
     },
   };
 }

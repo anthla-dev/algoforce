@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { closeTab, nameProblem, nextInputName, openTab, renameTab, visibleTabs } from './tabs';
+import { nameProblem, nextInputName } from './files';
+import { closeTab, normalizeTabs, openTab, renameTab, visibleTabs } from './tabs';
 
 describe('editor tabs', () => {
   it('opens a file once and shows it', () => {
@@ -19,6 +20,13 @@ describe('editor tabs', () => {
 
   it('drops tabs whose file is gone', () => {
     expect(visibleTabs({ open: ['in1', 'out1'], active: 'out1' }, { in1: '2\naa\n' })).toEqual({ open: ['in1'], active: 'main.cpp' });
+  });
+
+  it('repairs saved tabs: keeps real file names once and shows main.cpp when the active one is gone', () => {
+    expect(normalizeTabs({ open: ['in1', 'in1', 'main.cpp', 'a/b', 7, 'in2'], active: 'gone' })).toEqual({ open: ['in1', 'in2'], active: 'main.cpp' });
+    expect(normalizeTabs({ open: ['in1'], active: 'in1' })).toEqual({ open: ['in1'], active: 'in1' });
+    expect(normalizeTabs(undefined)).toEqual({ open: [], active: 'main.cpp' });
+    expect(normalizeTabs([1, 2])).toEqual({ open: [], active: 'main.cpp' });
   });
 
   it('renames a tab in place', () => {

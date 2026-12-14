@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { defaultLayout, normalize, VIEWS, AREAS } from './layout';
-import { restoreProblem } from '../services/storage';
-import { freshProblem } from '../api';
-import { enclosingScopes } from './symbols';
-import { parse, isFileName, fileText, hasFile } from './command';
-import { planCompile, SOURCE } from './gpp';
-import { nameProblem, visibleTabs } from './tabs';
+import { parse } from './command';
+import { SOURCE, fileRoom, fileText, hasFile, isFileName, nameProblem } from './files';
+import { planCompile } from './gpp';
+import { AREAS, VIEWS, defaultLayout, normalizeLayout } from './layout';
 import { LIMITS } from './limits';
-import { MAX_CASE_CHARS, MAX_FILES, MAX_FILE_CHARS, MAX_TOTAL_FILE_CHARS, fileRoom } from './files';
+import { freshProblem } from './problem';
+import { restoreProblem } from './saved-problem';
+import { enclosingScopes } from './symbols';
+import { visibleTabs } from './tabs';
 
 function rng(seed: number) {
   return () => {
@@ -88,10 +88,10 @@ describe('fuzz: restoring a saved problem', () => {
       if (!p) continue;
       expect(typeof p.name).toBe('string');
       expect(typeof p.source).toBe('string');
-      expect(p.time_limit_ms).toBeGreaterThanOrEqual(LIMITS.minTimeMs);
-      expect(p.time_limit_ms).toBeLessThanOrEqual(LIMITS.maxTimeMs);
-      expect(p.memory_limit_mb).toBeGreaterThanOrEqual(LIMITS.minMemoryMb);
-      expect(p.memory_limit_mb).toBeLessThanOrEqual(LIMITS.maxMemoryMb);
+      expect(p.timeLimitMs).toBeGreaterThanOrEqual(LIMITS.minTimeMs);
+      expect(p.timeLimitMs).toBeLessThanOrEqual(LIMITS.maxTimeMs);
+      expect(p.memoryLimitMb).toBeGreaterThanOrEqual(LIMITS.minMemoryMb);
+      expect(p.memoryLimitMb).toBeLessThanOrEqual(LIMITS.maxMemoryMb);
       expect(['tokens', 'tokens_ci', 'float', 'lines', 'exact']).toContain(p.checker);
       expect(['c++20', 'c++23']).toContain(p.std);
       expect(p.tests.length).toBeGreaterThan(0);
@@ -102,10 +102,10 @@ describe('fuzz: restoring a saved problem', () => {
         expect(typeof t.input).toBe('string');
       }
       expect(Object.getPrototypeOf(p.files)).toBe(Object.prototype);
-      expect(Object.keys(p.files).length).toBeLessThanOrEqual(MAX_FILES);
+      expect(Object.keys(p.files).length).toBeLessThanOrEqual(LIMITS.maxFiles);
       for (const [name, text] of Object.entries(p.files)) {
         expect(isFileName(name)).toBe(true);
-        expect(text.length).toBeLessThanOrEqual(MAX_FILE_CHARS);
+        expect(text.length).toBeLessThanOrEqual(LIMITS.fileChars);
       }
     }
   });
@@ -122,23 +122,23 @@ describe('fuzz: restoring a saved problem', () => {
 
 describe('size limits', () => {
   it('keeps saved files within 32 MB in all and cases within 8 MB a field', () => {
-    const big = 'x'.repeat(MAX_FILE_CHARS + 10);
+    const big = 'x'.repeat(LIMITS.fileChars + 10);
     const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i}`, big]));
-    const tests = [{ id: 'a', input: 'y'.repeat(MAX_CASE_CHARS + 5), expected: 'z'.repeat(MAX_CASE_CHARS + 5) }];
+    const tests = [{ id: 'a', input: 'y'.repeat(LIMITS.caseChars + 5), expected: 'z'.repeat(LIMITS.caseChars + 5) }];
     const p = restoreProblem({ format: 1, problem: { files, tests, name: 'n'.repeat(10_000) } }, freshProblem(''))!;
     const total = Object.values(p.files).reduce((n, t) => n + t.length, 0);
-    expect(total).toBe(MAX_TOTAL_FILE_CHARS);
-    expect(Math.max(...Object.values(p.files).map((t) => t.length))).toBe(MAX_FILE_CHARS);
-    expect(p.tests[0].input.length).toBe(MAX_CASE_CHARS);
-    expect(p.tests[0].expected!.length).toBe(MAX_CASE_CHARS);
-    expect(p.name.length).toBe(500);
+    expect(total).toBe(LIMITS.totalFileChars);
+    expect(Math.max(...Object.values(p.files).map((t) => t.length))).toBe(LIMITS.fileChars);
+    expect(p.tests[0].input.length).toBe(LIMITS.caseChars);
+    expect(p.tests[0].expected!.length).toBe(LIMITS.caseChars);
+    expect(p.name.length).toBe(LIMITS.nameChars);
   });
 
   it('gives a file only the room the others leave', () => {
     const files = { a: 'x'.repeat(30 * 1048576), b: 'y' };
     expect(fileRoom(files, 'b')).toBe(2 * 1048576);
-    expect(fileRoom(files, 'a')).toBe(MAX_FILE_CHARS);
-    expect(fileRoom({}, 'new')).toBe(MAX_FILE_CHARS);
+    expect(fileRoom(files, 'a')).toBe(LIMITS.fileChars);
+    expect(fileRoom({}, 'new')).toBe(LIMITS.fileChars);
   });
 });
 
@@ -160,7 +160,7 @@ describe('fuzz: saved layouts', () => {
   it('always puts every view in exactly one area, with sane sizes', () => {
     const r = rng(5);
     for (let i = 0; i < 20000; i++) {
-      const l = normalize(r() < 0.3 ? defaultLayout() : randomValue(r));
+      const l = normalizeLayout(r() < 0.3 ? defaultLayout(1280) : randomValue(r), 1280);
       const all = AREAS.flatMap((id) => l[id].views);
       expect([...all].sort()).toEqual([...VIEWS].sort());
       for (const id of AREAS) {

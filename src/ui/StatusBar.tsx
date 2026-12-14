@@ -1,12 +1,13 @@
 import { useCursor } from '../cursor';
-import type { CaseState, CompileEvent, DoneEvent, RunPhase } from '../core/types';
-import { VERDICTS } from '../core/verdicts';
+import { countDiagnostics } from '../core/diagnostics';
+import type { CaseState, CompileResult, RunPhase, RunSummary } from '../core/run';
+import { VERDICT_LABELS } from '../core/verdicts';
 import { Icon, type IconName } from './Icon';
 
 interface Props {
-  compile: CompileEvent | null;
+  compile: CompileResult | null;
   phase: RunPhase;
-  summary: DoneEvent | null;
+  summary: RunSummary | null;
   runError: string | null;
   runIds: string[];
   cases: Record<string, CaseState>;
@@ -31,7 +32,7 @@ function testStatus({ phase, summary, runError, runIds, cases, caseNumber }: Pro
     case 'RAN': return { icon: 'check', text: `Finished, ${counts} accepted` };
     case 'SKIP': return { icon: 'circle-slash', text: `Stopped, ${counts} accepted` };
     case 'CE': return { icon: 'error', text: 'Compilation error', tone: 'error' };
-    default: return { icon: 'error', text: `${VERDICTS[summary.verdict].label} on case ${caseNumber(summary.first_failed)}`, tone: 'error' };
+    default: return { icon: 'error', text: `${VERDICT_LABELS[summary.verdict]} on case ${caseNumber(summary.firstFailed)}`, tone: 'error' };
   }
 }
 
@@ -50,8 +51,7 @@ function Position({ tabSize, language }: { tabSize: number; language: string }) 
 
 export function StatusBar(props: Props) {
   const { compile, onShowOutput, onShowCases } = props;
-  const errors = compile?.diagnostics.filter((d) => d.severity === 'error').length ?? 0;
-  const warnings = compile?.diagnostics.filter((d) => d.severity === 'warning').length ?? 0;
+  const { errors, warnings } = countDiagnostics(compile?.diagnostics ?? []);
   const test = testStatus(props);
   return (
     <footer className="status-bar">
