@@ -213,7 +213,7 @@ Every program runs in a background worker that is shut down when its case ends, 
 - **Toolchain download.** The compiler is the `@yowasp/clang` package (Clang and LLD built as WebAssembly). Cloudflare Pages rejects any file over 25 MiB, and the main compiler file is about 74 MB. So `scripts/prepare-clang.mjs` stores each toolchain file gzipped as `.bin`, and the browser unpacks it.
   - The largest `.bin` file is 21.6 MiB.
   - `.bin` is used rather than `.gz` because some servers add a compression header to `.gz` files.
-- **Precompiled header.** Reading the standard headers took most of each compile. `scripts/prepare-clang.mjs` precompiles `src/judge/stdc++.h` for C++20 and C++23 with `-O2`. This takes about 25 s per standard, once, and is cached in `public/clang/`.
+- **Precompiled header.** Reading the standard headers took most of each compile. `scripts/prepare-clang.mjs` precompiles `src/workers/stdc++.h` for C++20 and C++23 with `-O2`. This takes about 25 s per standard, once, and is cached in `public/clang/`.
   - A compile uses it when the code starts with `#include <bits/stdc++.h>` (blank lines and comments before it are fine), the flags include `-O2`, and the standard is C++20 or C++23.
   - Any `-D` or `-U` macro must be an uppercase name the library headers never use, such as `LOCAL` or `ONLINE_JUDGE`. The build step lists the names they do use, `NDEBUG` and `N` among them. Names starting with `_`, such as `_GLIBCXX_DEBUG`, always compile without it.
   - Otherwise, or if Clang rejects it (which takes under 0.1 s), the code is compiled from source as before. The programs are byte-for-byte the same either way.
@@ -221,7 +221,7 @@ Every program runs in a background worker that is shut down when its case ends, 
   - A Run's compile went from about 4 s to about 1 s in Chromium.
 - **ThinLTO.** Without link-time optimization, large zero-filled global arrays made builds very slow: a 38 MiB array took 37 s. Full LTO fixed that but cut the deepest reachable recursion by about a quarter, so builds use ThinLTO (`-flto=thin`).
 - **Stack overflow.** The linker places the stack at the bottom of memory, growing toward address 0. An overflow wrapped the stack pointer to the top of the 4 GiB address space, which crashed the whole Chrome tab.
-  - `src/judge/stackcheck.ts` rewrites each compiled program to check the stack pointer after every change. An overflow then stops the program with "stack overflow".
+  - `src/core/stackcheck.ts` rewrites each compiled program to check the stack pointer after every change. An overflow then stops the program with "stack overflow".
   - A program the rewriter can't handle runs unchecked.
 - **Recursion depth.** Where the browser supports JSPI (`WebAssembly.promising`), the program runs on its own stack. In Chromium this raised the limit from about 7,000 to about 13,000 simple calls.
 - **Output.** Standard output is presented to the program as a file, so it is buffered the way it is when a judge redirects output. Output is compared inside the worker that ran the program, so large outputs don't freeze the page.
@@ -230,36 +230,71 @@ Every program runs in a background worker that is shut down when its case ends, 
   - `overrides` in `package.json` raises Monaco's npm dependency to 3.5.1.
   - The `use-npm-dompurify` plugin in `vite.config.ts` points Monaco's import of its bundled copy at that package, in both the build and the dev server.
   - Remove both once Monaco ships DOMPurify 3.5.0 or later.
-- **Terminal.** `src/terminal/` is a small shell drawn with xterm.js. It understands only the commands above.
-  - `gpp.ts` turns a `g++` command line into Clang arguments, and the same compile worker as **Run** builds it. Builds are queued, so Run and the terminal never compile at the same time.
-  - Programs run in `src/judge/term.worker.ts`. Output is sent back in chunks as it's printed.
+- **Terminal.** `src/services/shell.ts` is a small shell, drawn with xterm.js by `src/ui/widgets/terminal-session.ts`. It understands only the commands above.
+  - `src/core/gpp.ts` turns a `g++` command line into Clang arguments, and the same compile worker as **Run** builds it. `src/services/compiler.ts` queues builds, so Run and the terminal never compile at the same time, and both share its cache of compiled programs.
+  - Programs run in `src/workers/term.worker.ts`. Output is sent back in chunks as it's printed. `time` measures the program alone, as the test cases do.
   - When a program reads input that hasn't been typed yet, the worker waits on a `SharedArrayBuffer` with `Atomics.wait` until you press Enter or Ctrl+D. `SharedArrayBuffer` needs cross-origin isolation, so `public/_headers` serves every page with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, and `vite.config.ts` does the same for `npm run dev` and `vite preview`. Without those headers, the terminal asks for the whole input first and then runs.
 - **Stop.** Stopping a run discards the compile worker. The already-loaded compiler is handed to the next worker, so compiling again doesn't download it again.
+
+## Architecture
+
+The code is in four layers, one folder each, and a layer imports only from the layers before it:
+
+```
+core ← workers
+core ← services ← ui
+```
+
+| Folder | What goes there | It may use |
+| --- | --- | --- |
+| `src/core/` | Plain logic and data shapes: the problem, its files and limits, the run model, compiler flags, output checks, the saved format, the layout and the editor tabs. It touches no browser API, so the page, the workers and the Node tests all run it. | nothing outside `core/` |
+| `src/workers/` | Code that runs in Web Workers: Clang, and running a program for a test case or for the terminal. | `core/` and `@bjorn3/browser_wasi_shim` |
+| `src/services/` | Page code outside React: the stores, the workspace and every action the page takes, saving, the compile queue, the judge and the terminal's shell. Only this layer starts workers. | `core/` |
+| `src/ui/` | React components. Effects live only in `ui/hooks/`, and Monaco and xterm only in `ui/widgets/`. | `core/`, `services/`, React, and in `ui/widgets/` Monaco and xterm |
+
+`src/main.tsx` loads the saved work, creates the workspace and renders the page.
+
+State lives in stores (`src/services/store.ts`). `src/services/workspace.ts` makes one each for the problem, the run, the editor settings, the layout, the editor tabs and the cursor, saves them, and holds the actions that change them. Components read a store with `useStore` and call workspace actions. They keep only view state, such as which dialog is open, and ask before anything that can't be undone.
+
+`scripts/architecture.test.ts` checks these rules in every `npm test`, so a change that breaks one fails the tests and stops the deploy:
+
+- each layer imports only the layers and packages it may;
+- workers start only from `services/`, by URL;
+- effects only in `ui/hooks/` and `ui/widgets/`;
+- browser storage only through `src/services/storage.ts`;
+- no page globals in `core/`;
+- camelCase names, except `src/core/saved-problem.ts`, which keeps the saved format's snake_case so saved work still loads;
+- refs passed as props, not with `forwardRef`;
+- every export imported somewhere, and no import cycles;
+- no comments.
+
+Each failure says what to do instead. To add a rule, add a test there.
 
 ## Project layout
 
 | Path | What it is |
 | --- | --- |
-| `src/App.tsx` | The page: problem bar, editor, test cases, verdicts |
-| `src/api.ts` | The C++ language settings, the starting template and a fresh problem; run entry points used by the page |
-| `src/components/` | Editor card with tab and breadcrumbs, the draggable view areas (`Workbench`, `Area`), the Test cases, Output and Terminal views, case cards, verdict card, diff view, status bar, settings and template windows |
-| `src/prefs.ts` | Editor settings and the starting template, saved in this browser |
-| `src/palette.ts` | VS Code's Dark 2026 colours and its default editor font, size and line height for each system |
-| `src/theme.ts` | The editor's colour theme and a C++ highlighter that colours code the way VS Code does with the C/C++ extension: function calls, types, stream operators and macros |
-| `src/symbols.ts`, `src/cursor.ts` | The function or type around the cursor for the breadcrumbs, and the cursor position for the status bar |
-| `src/storage.ts` | Saves the open problem (code, cases, settings) in this browser's IndexedDB and restores it on load |
-| `src/tabs.ts`, `src/components/FilesView.tsx` | Which files have editor tabs, new-file names and rename rules, and the Explorer |
-| `src/layout.ts` | Which views are in the left, right and bottom areas, their order, sizes and whether they're folded, saved in this browser |
-| `src/terminal/` | The contest terminal: command parsing, `g++` flags, line editing, and running programs |
-| `src/judge/runner.ts` | Compiles once, runs each case in its own worker, enforces limits, reports verdicts |
-| `src/judge/compile.worker.ts` | Runs Clang in a worker and loads the toolchain |
-| `src/judge/run.worker.ts` | Runs one test case and checks its output |
-| `src/judge/classify.ts` | Turns what a run observed into a verdict and a reason |
-| `src/judge/checkers.ts`, `diff.ts` | Compare modes and the mismatch diff |
-| `src/judge/stackcheck.ts` | Adds the stack-overflow check to compiled programs |
-| `src/judge/flags.ts`, `limits.ts`, `stdc++.h` | Compiler flags; stack size and the run limits; the stand-in `<bits/stdc++.h>` |
-| `src/judge/pch.ts` | Decides when a compile can use the precompiled header |
+| `src/core/problem.ts`, `files.ts`, `limits.ts` | The problem and its cases, file names and sizes, and every limit the page enforces or mentions |
+| `src/core/saved-problem.ts` | Writes the saved format and checks everything it reads back |
+| `src/core/run.ts`, `verdicts.ts`, `diagnostics.ts`, `format.ts` | Run events and the state they build, verdict names and their order, compiler messages, and how times and sizes are shown |
+| `src/core/checkers.ts`, `diff.ts`, `classify.ts` | Compare modes, the mismatch diff, and turning what a run observed into a verdict and a reason |
+| `src/core/toolchain.ts`, `pch.ts`, `stackcheck.ts` | Compiler flags, when a compile can use the precompiled header, and the stack-overflow check added to compiled programs |
+| `src/core/gpp.ts`, `command.ts` | Turning a `g++` command line into Clang arguments, and parsing terminal commands |
+| `src/core/protocol.ts`, `tty.ts` | The messages to and from each worker, and the shared memory that carries typed input |
+| `src/core/layout.ts`, `tabs.ts`, `prefs.ts`, `symbols.ts` | Which views are in which area, the open editor tabs, editor settings and the starting template, and the function or type around the cursor |
+| `src/workers/compile.worker.ts` | Runs Clang and loads the toolchain |
+| `src/workers/run.worker.ts`, `term.worker.ts`, `wasi.ts` | Run one test case and check its output; run a program in the terminal; what both share |
+| `src/workers/stdc++.h` | The stand-in `<bits/stdc++.h>` |
+| `src/services/store.ts`, `workspace.ts` | Stores, and the workspace: the page's state and every action on it |
+| `src/services/judge.ts`, `compiler.ts` | Runs each case in its own worker and enforces the limits; queues and caches compiles |
+| `src/services/shell.ts`, `process.ts` | The contest terminal's commands and line editing, and a running program's input and output |
+| `src/services/storage.ts`, `platform.ts`, `download.ts` | Saving in this browser, the system's editor font and modifier key, and downloading the code |
+| `src/ui/App.tsx` and the other components | The title bar, the draggable areas (`Workbench`, `Area`), editor tabs and breadcrumbs, the Test cases, Output and Explorer views, the status bar, and the settings and template windows |
+| `src/ui/hooks/` | `useStore`, `useEventListener`, `useModal`, `useDismiss`, `useLatest` and `useWindowSize` |
+| `src/ui/widgets/` | The Monaco editors, their theme and a C++ highlighter that colours code the way VS Code does with the C/C++ extension, and the xterm terminal |
+| `src/ui/styles.css` | VS Code's Dark 2026 colours and every size; the editor and terminal themes read their colours from it |
 | `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files and precompiles `<bits/stdc++.h>`; runs before `dev` and `build` |
+| `scripts/architecture.test.ts` | Checks the architecture rules above |
 | `public/_headers` | Cloudflare rules: cross-origin isolation for every page, and a year-long cache for the compiler |
 | `wrangler.toml` | Cloudflare Pages project name and output folder |
 | `.github/workflows/deploy.yml` | Tests and deploys every push to `main` |

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "npm run prepare-clang && vite",
-    "build": "npm run prepare-clang && tsc --noEmit && vite build",
+    "build": "npm run prepare-clang && npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "prepare-clang": "node scripts/prepare-clang.mjs",
     "test": "vitest run",
     "deploy": "npm run build && npx --yes wrangler@4 pages deploy dist --project-name algoforce --branch main"
@@ -21,9 +22,11 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "oxc-parser": "^0.163.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

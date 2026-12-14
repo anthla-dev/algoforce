@@ -40,5 +40,5 @@ export default defineConfig({
   server: { port: 5173, headers: isolation },
   preview: { headers: security },
   build: { chunkSizeWarningLimit: 8000 },
-  test: { environment: 'node', include: ['src/**/*.test.ts'] },
+  test: { environment: 'node', include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'] },
 });
