@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { freshProblem } from './api';
 import { LIMITS } from './judge/limits';
-import { restoreProblem } from './storage';
+import { pickNewer, restoreProblem } from './storage';
 
 const fresh = freshProblem('int main() {}\n');
 
@@ -21,6 +21,7 @@ describe('restoreProblem', () => {
         { id: 'a', input: '3\n1 2 3\n', expected: '6\n' },
         { id: 'b', input: '0\n', expected: null },
       ],
+      files: { in1: '5\n1 2 3 4 5\n', 'out.txt': '' },
     };
     expect(restoreProblem(saved(problem), fresh)).toEqual(problem);
   });
@@ -37,6 +38,14 @@ describe('restoreProblem', () => {
     const p = restoreProblem(saved({ name: 7, time_limit_ms: 'fast', memory_limit_mb: NaN, checker: 'toString', eps: null, std: 'toString', source: 1, tests: 'none' }), fresh)!;
     expect({ ...p, tests: [] }).toEqual({ ...fresh, tests: [] });
     expect(p.tests).toEqual(fresh.tests);
+  });
+
+  it('keeps only valid terminal files', () => {
+    const files = { in1: '1\n', 'a/b': 'x', '..': 'y', big: 'z'.repeat(5 * 1024 * 1024), num: 5 };
+    const p = restoreProblem(saved({ source: '', tests: [], files }), fresh)!;
+    expect(Object.keys(p.files)).toEqual(['in1', 'big']);
+    expect(p.files.big.length).toBe(4 * 1024 * 1024);
+    expect(restoreProblem(saved({ source: '', tests: [] }), fresh)!.files).toEqual({});
   });
 
   it('defaults to C++23 when the standard is missing or unknown', () => {
@@ -71,5 +80,17 @@ describe('restoreProblem', () => {
     const p = restoreProblem(saved({ source: '', tests }), fresh)!;
     expect(p.tests).toHaveLength(LIMITS.maxCases);
     expect(p.tests[0].id).toBe('c0');
+  });
+});
+
+describe('pickNewer', () => {
+  it('uses the backup only when it is newer than the stored copy', () => {
+    const stored = { format: 1, savedAt: 100, problem: {} };
+    expect(pickNewer(stored, undefined)).toEqual({ saved: stored, fromBackup: false });
+    expect(pickNewer(stored, { format: 1, savedAt: 50, problem: {} })).toEqual({ saved: stored, fromBackup: false });
+    const newer = { format: 1, savedAt: 200, problem: {} };
+    expect(pickNewer(stored, newer)).toEqual({ saved: newer, fromBackup: true });
+    expect(pickNewer({ format: 1, problem: {} }, newer)).toEqual({ saved: newer, fromBackup: true });
+    expect(pickNewer(undefined, newer)).toEqual({ saved: newer, fromBackup: true });
   });
 });

@@ -17,6 +17,7 @@ export interface Problem {
   std: Standard;
   source: string;
   tests: TestCase[];
+  files: Record<string, string>;
 }
 
 export interface Diagnostic {

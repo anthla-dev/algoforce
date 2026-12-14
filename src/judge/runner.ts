@@ -2,6 +2,7 @@ import type { CaseResult, Checker, Diagnostic, RunEvent, Standard, TestCase, Ver
 import type { CheckResult } from './checkers';
 import type { diffWindow } from './diff';
 import { classify, type RawRun } from './classify';
+import { clangArgs } from './flags';
 import { LIMITS, clamp, stackMb } from './limits';
 
 declare const __CLANG_VERSION__: string;
@@ -16,7 +17,12 @@ export interface RunRequest {
   time_limit_ms: number; memory_limit_mb: number; checker: Checker; eps: number;
 }
 
-class Run {
+interface Control {
+  cancelled: boolean;
+  abort: (() => void) | null;
+}
+
+class Run implements Control {
   id = crypto.randomUUID().slice(0, 16);
   events: RunEvent[] = [];
   listeners = new Set<(e: RunEvent) => void>();
@@ -47,15 +53,24 @@ function newCompiler(): Worker {
 }
 let msgId = 0;
 const wasmCache = new Map<string, Uint8Array>();
-type Compiled = { ok: boolean; wasm?: Uint8Array; log: string; ms: number; reason?: string | null; cached?: boolean };
+export type Compiled = { ok: boolean; wasm?: Uint8Array; log: string; ms: number; reason?: string | null; cached?: boolean };
 
 async function sha256(text: string) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function compile(run: Run, source: string, memoryMb: number, std: Standard): Promise<Compiled> {
-  const key = await sha256(`${__CLANG_VERSION__}\0${std}\0${memoryMb}\0${source}`);
+let compileQueue: Promise<unknown> = Promise.resolve();
+
+function compileArgs(ctl: Control, source: string, args: string[]): Promise<Compiled> {
+  const task = compileQueue.then(() => compileNow(ctl, source, args));
+  compileQueue = task.catch(() => undefined);
+  return task;
+}
+
+async function compileNow(ctl: Control, source: string, args: string[]): Promise<Compiled> {
+  if (ctl.cancelled) return { ok: false, log: '', ms: 0, reason: 'cancelled' };
+  const key = await sha256(`${__CLANG_VERSION__}\0${args.join('\0')}\0${source}`);
   const hit = wasmCache.get(key);
   if (hit) return { ok: true, wasm: hit, log: '', ms: 0, cached: true };
   const w = (compiler ??= newCompiler());
@@ -64,7 +79,7 @@ async function compile(run: Run, source: string, memoryMb: number, std: Standard
     let timer: ReturnType<typeof setTimeout> | undefined;
     const discard = () => { if (compiler === w) compiler = null; w.terminate(); };
     const done = (r: Compiled) => {
-      clearTimeout(timer); w.removeEventListener('message', onMsg); w.removeEventListener('error', onErr); run.abort = null;
+      clearTimeout(timer); w.removeEventListener('message', onMsg); w.removeEventListener('error', onErr); ctl.abort = null;
       if (!r.ok && r.reason) discard();
       resolve(r);
     };
@@ -75,13 +90,13 @@ async function compile(run: Run, source: string, memoryMb: number, std: Standard
       } else done(e.data);
     };
     const onErr = (e: ErrorEvent) => done({ ok: false, log: '', ms: 0, reason: e.message || 'the compiler worker crashed' });
-    run.abort = () => done({ ok: false, log: '', ms: 0, reason: 'cancelled' });
+    ctl.abort = () => done({ ok: false, log: '', ms: 0, reason: 'cancelled' });
     w.addEventListener('message', onMsg);
     w.addEventListener('error', onErr);
-    w.postMessage({ id, source, memoryMb, std });
+    w.postMessage({ id, source, args });
   });
   if (res.ok && res.wasm) {
-    wasmCache.set(key, res.wasm);
+    wasmCache.set(key, res.wasm.slice());
     if (wasmCache.size > 16) wasmCache.delete(wasmCache.keys().next().value!);
   }
   return res;
@@ -162,7 +177,7 @@ async function judgeCase(run: Run, wasm: Uint8Array, req: RunRequest, c: TestCas
 async function execute(run: Run, req: RunRequest) {
   try {
     run.emit({ type: 'compiling', std: req.std });
-    const comp = await compile(run, req.source, req.memory_limit_mb, req.std);
+    const comp = await compileArgs(run, req.source, clangArgs(req.memory_limit_mb, req.std));
     const output = comp.log.slice(0, 256 * 1024);
     const diags = diagnostics(output);
     const tooBig = !comp.ok && /maximum memory too small, (\d+) bytes needed/.exec(output);
@@ -229,6 +244,17 @@ export function subscribeRun(id: string, onEvent: (e: RunEvent) => void): () => 
   run.events.forEach(onEvent);
   run.listeners.add(onEvent);
   return () => run.listeners.delete(onEvent);
+}
+
+export function compileProgram(source: string, args: string[]) {
+  const ctl: Control = { cancelled: false, abort: null };
+  return {
+    result: compileArgs(ctl, source, args),
+    cancel: () => {
+      ctl.cancelled = true;
+      ctl.abort?.();
+    },
+  };
 }
 
 export function cancelRun(id: string) {

@@ -4,12 +4,12 @@ import { CaseCard } from './components/CaseCard';
 import { CodeEditor, type Reveal } from './components/CodeEditor';
 import { SettingsDialog } from './components/SettingsDialog';
 import { TemplateDialog } from './components/TemplateDialog';
-import { TerminalPanel } from './components/TerminalPanel';
+import { BottomPanel } from './components/BottomPanel';
 import { LIMITS } from './judge/limits';
-import { EDITOR_MIN_HEIGHT, TERMINAL_MIN_HEIGHT, loadLayout, saveLayout, type Layout } from './layout';
+import { EDITOR_MIN_HEIGHT, PANEL_MIN_HEIGHT, loadLayout, saveLayout, type Layout } from './layout';
 import { defaultTemplate, loadPrefs, savePrefs, startPosition, startingCode, type EditorPrefs } from './prefs';
-import { createSaver, restoreProblem, type SaveStatus, type Workspace } from './storage';
-import { focus as focusTerminal } from './terminal/session';
+import { createSaver, restoreProblem, savedAt, type SaveStatus, type Workspace } from './storage';
+import { forgetPrograms, type Bridge } from './terminal/session';
 import { VerdictStrip } from './components/VerdictStrip';
 import type { CaseState, CompileEvent, Diagnostic, DoneEvent, Problem, RunEvent, RunPhase, Standard, TestCase } from './types';
 import { modKey } from './verdicts';
@@ -46,7 +46,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
     return restoreProblem(workspace.saved, fresh) ?? fresh;
   });
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(workspace.available ? 'saved' : 'unavailable');
-  const [saver] = useState(() => createSaver(workspace.available, setSaveStatus));
+  const [saver] = useState(() => createSaver(workspace.available, setSaveStatus, savedAt(workspace.saved)));
   const [cases, setCases] = useState<Record<string, CaseState>>({});
   const [runIds, setRunIds] = useState<string[]>([]);
   const [compile, setCompile] = useState<CompileEvent | null>(null);
@@ -57,6 +57,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
   const [templateOpen, setTemplateOpen] = useState(false);
   const [split, setSplit] = useState(56);
   const [layout, setLayout] = useState<Layout>(loadLayout);
+  const [focusTerminal, setFocusTerminal] = useState(0);
   const [reveal, setReveal] = useState<Reveal | null>(() =>
     problem.source === startingCode(prefs) ? startReveal(problem.source) : null);
 
@@ -96,6 +97,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
     resetRun();
     const next = freshProblem(startingCode(prefsRef.current));
     commit(next);
+    forgetPrograms();
     setReveal(startReveal(next.source));
   };
 
@@ -114,6 +116,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
     switch (ev.type) {
       case 'compile':
         setCompile(ev);
+        if (!ev.ok) setLayout((l) => ({ ...l, panelOpen: true, panelTab: 'output' }));
         if (ev.ok) setPhase('running');
         break;
       case 'case_start':
@@ -204,18 +207,38 @@ export default function App({ workspace }: { workspace: Workspace }) {
 
   useEffect(() => saveLayout(layout), [layout]);
 
-  const terminalMaxHeight = useCallback(() => {
+  useEffect(() => {
+    if (workspace.fromBackup) saver.schedule(problemRef.current);
+  }, [workspace, saver]);
+
+  const panelMaxHeight = useCallback(() => {
     const left = leftRef.current?.getBoundingClientRect().height ?? 600;
-    return Math.max(TERMINAL_MIN_HEIGHT, left - EDITOR_MIN_HEIGHT);
+    return Math.max(PANEL_MIN_HEIGHT, left - EDITOR_MIN_HEIGHT);
   }, []);
+
+  const bridge = useMemo<Bridge>(() => ({
+    source: () => problemRef.current.source,
+    std: () => problemRef.current.std,
+    memoryMb: () => problemRef.current.memory_limit_mb,
+    files: () => problemRef.current.files,
+    setFile: (name, text) => {
+      const files = { ...problemRef.current.files };
+      if (text === null) delete files[name];
+      else files[name] = text;
+      update({ files });
+    },
+  }), [update]);
+
+  const jumpTo = useCallback((line: number) => setReveal({ line, nonce: Date.now() }), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote' && !document.querySelector('dialog[open]')) {
         e.preventDefault();
         setLayout((l) => {
-          if (!l.terminalOpen) requestAnimationFrame(() => focusTerminal());
-          return { ...l, terminalOpen: !l.terminalOpen };
+          if (l.panelOpen && l.panelTab === 'terminal') return { ...l, panelOpen: false };
+          setFocusTerminal(Date.now());
+          return { ...l, panelOpen: true, panelTab: 'terminal' };
         });
         return;
       }
@@ -271,12 +294,12 @@ export default function App({ workspace }: { workspace: Workspace }) {
 
   useEffect(() => {
     const onHidden = () => {
-      if (document.visibilityState === 'hidden') saver.flush();
+      if (document.visibilityState === 'hidden') saver.hide();
     };
-    window.addEventListener('pagehide', saver.flush);
+    window.addEventListener('pagehide', saver.hide);
     document.addEventListener('visibilitychange', onHidden);
     return () => {
-      window.removeEventListener('pagehide', saver.flush);
+      window.removeEventListener('pagehide', saver.hide);
       document.removeEventListener('visibilitychange', onHidden);
       saver.flush();
     };
@@ -309,9 +332,6 @@ export default function App({ workspace }: { workspace: Workspace }) {
   const compileSummary = compile && !compile.ok
     ? (firstError ? `Line ${firstError.line}: ${firstError.message}` : compile.reason)
     : null;
-  const errors = compile?.diagnostics.filter((d) => d.severity === 'error').length ?? 0;
-  const warnings = compile?.diagnostics.filter((d) => d.severity === 'warning').length ?? 0;
-
   return (
     <div className="app">
       <header className="bar">
@@ -370,37 +390,15 @@ export default function App({ workspace }: { workspace: Workspace }) {
               prefs={prefs}
             />
           </div>
-          {compile && (compile.output || !compile.ok) && (
-            <details className={`compiler ${compile.ok ? '' : 'failed'}`} open={!compile.ok}>
-              <summary>
-                Compiler output
-                <span className="muted">
-                  {compile.ok ? (compile.cached ? ' cached build' : ` built in ${compile.time_ms} ms`) : ` ${compile.reason ?? 'failed'}`}
-                  {errors > 0 && `, ${errors} error${errors > 1 ? 's' : ''}`}
-                  {warnings > 0 && `, ${warnings} warning${warnings > 1 ? 's' : ''}`}
-                </span>
-              </summary>
-              {compile.diagnostics.length > 0 && (
-                <ul className="diags">
-                  {compile.diagnostics.map((d, i) => (
-                    <li key={i} className={d.severity}>
-                      <button type="button" onClick={() => setReveal({ line: d.line, nonce: Date.now() })}>
-                        Line {d.line}
-                      </button>
-                      <span>{d.message}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <pre>{compile.output}</pre>
-            </details>
-          )}
-          <TerminalPanel
-            problem={problem}
-            fontSize={prefs.fontSize}
+          <BottomPanel
+            compile={compile}
+            onJump={jumpTo}
             layout={layout}
-            maxHeight={terminalMaxHeight}
             onLayout={updateLayout}
+            maxHeight={panelMaxHeight}
+            fontSize={prefs.fontSize}
+            bridge={bridge}
+            focusNonce={focusTerminal}
           />
         </div>
 

@@ -1,13 +1,15 @@
+export type PanelTab = 'output' | 'terminal';
+
 export interface Layout {
-  terminalOpen: boolean;
-  terminalHeight: number;
-  terminalAutoStart: boolean;
+  panelOpen: boolean;
+  panelHeight: number;
+  panelTab: PanelTab;
 }
 
-export const TERMINAL_MIN_HEIGHT = 120;
+export const PANEL_MIN_HEIGHT = 120;
 export const EDITOR_MIN_HEIGHT = 200;
 
-const KEY = 'algoforce.layout';
+const KEY = 'algoforce.panel';
 
 export function loadLayout(): Layout {
   let saved: Record<string, unknown> = {};
@@ -15,11 +17,11 @@ export function loadLayout(): Layout {
     const parsed = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     if (parsed && typeof parsed === 'object') saved = parsed;
   } catch {}
-  const height = Number(saved.terminalHeight);
+  const height = Number(saved.panelHeight);
   return {
-    terminalOpen: typeof saved.terminalOpen === 'boolean' ? saved.terminalOpen : true,
-    terminalHeight: Number.isFinite(height) && height >= TERMINAL_MIN_HEIGHT && height <= 2000 ? Math.round(height) : 240,
-    terminalAutoStart: saved.terminalAutoStart === true,
+    panelOpen: typeof saved.panelOpen === 'boolean' ? saved.panelOpen : true,
+    panelHeight: Number.isFinite(height) && height >= PANEL_MIN_HEIGHT && height <= 2000 ? Math.round(height) : 240,
+    panelTab: saved.panelTab === 'output' ? 'output' : 'terminal',
   };
 }
 

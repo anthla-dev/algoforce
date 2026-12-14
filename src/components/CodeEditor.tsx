@@ -22,14 +22,16 @@ export interface Reveal {
   nonce: number;
 }
 
-function reveal(editor: Monaco.editor.IStandaloneCodeEditor, at: Reveal) {
+const nothingFocused = () => !document.activeElement || document.activeElement === document.body;
+
+function reveal(editor: Monaco.editor.IStandaloneCodeEditor, at: Reveal, focus = true) {
   const model = editor.getModel();
   if (!model) return;
   const lineNumber = Math.min(Math.max(1, at.line), model.getLineCount());
   const column = Math.min(at.column ?? 1, model.getLineMaxColumn(lineNumber));
   editor.setPosition({ lineNumber, column });
   editor.revealLineInCenterIfOutsideViewport(lineNumber);
-  editor.focus();
+  if (focus) editor.focus();
 }
 
 export function editorOptions(prefs: EditorPrefs, inDialog: boolean): Monaco.editor.IStandaloneEditorConstructionOptions {
@@ -82,8 +84,8 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
     editor.addCommand(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter, () => handlers.current.onRun('failing'), 'algoforceMainEditor');
     editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => handlers.current.onDownload(), 'algoforceMainEditor');
     applyIndent(editor, prefsRef.current.tabSize);
-    if (revealRef.current) reveal(editor, revealRef.current);
-    else editor.focus();
+    if (revealRef.current) reveal(editor, revealRef.current, nothingFocused());
+    else if (nothingFocused()) editor.focus();
   };
 
   useEffect(() => {

@@ -1,5 +1,7 @@
 import { newCaseId } from './api';
 import { LIMITS, clamp } from './judge/limits';
+import { MAX_FILES, MAX_FILE_CHARS } from './terminal/limits';
+import { isFileName } from './terminal/parse';
 import type { Checker, Problem, Standard, TestCase } from './types';
 
 const DB_NAME = 'algoforce-workspace';
@@ -8,6 +10,7 @@ const KEY = 'problem';
 const FORMAT = 1;
 const OPEN_TIMEOUT_MS = 3000;
 const SAVE_DELAY_MS = 300;
+const BACKUP_KEY = 'algoforce.unsaved';
 
 const CHECKERS: Record<Checker, true> = { tokens: true, tokens_ci: true, float: true, lines: true, exact: true };
 const STANDARDS: Record<Standard, true> = { 'c++20': true, 'c++23': true };
@@ -17,11 +20,19 @@ export type SaveStatus = 'saved' | 'unavailable' | 'full' | 'failed';
 export interface Workspace {
   available: boolean;
   saved: unknown;
+  fromBackup?: boolean;
 }
 
 export interface Saver {
   schedule: (problem: Problem) => void;
   flush: () => void;
+  hide: () => void;
+}
+
+interface SavedRecord {
+  format: number;
+  savedAt: number;
+  problem: Problem;
 }
 
 let connection: Promise<IDBDatabase> | null = null;
@@ -51,6 +62,8 @@ function connect(): Promise<IDBDatabase> {
   return connection;
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
 function put(db: IDBDatabase, value: unknown): Promise<void> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
@@ -69,19 +82,44 @@ function get(db: IDBDatabase): Promise<unknown> {
   });
 }
 
+export const savedAt = (record: unknown) => (isRecord(record) && typeof record.savedAt === 'number' ? record.savedAt : 0);
+
+function readBackup(): unknown {
+  try {
+    const text = localStorage.getItem(BACKUP_KEY);
+    return text ? JSON.parse(text) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeBackup(record: SavedRecord) {
+  try {
+    localStorage.setItem(BACKUP_KEY, JSON.stringify(record));
+  } catch {}
+}
+
+function clearBackup(upTo: number) {
+  try {
+    if (localStorage.getItem(BACKUP_KEY) !== null && savedAt(readBackup()) <= upTo) localStorage.removeItem(BACKUP_KEY);
+  } catch {}
+}
+
+export function pickNewer(stored: unknown, backup: unknown): { saved: unknown; fromBackup: boolean } {
+  return backup !== undefined && savedAt(backup) > savedAt(stored) ? { saved: backup, fromBackup: true } : { saved: stored, fromBackup: false };
+}
+
 export function loadWorkspace(): Promise<Workspace> {
   const unavailable: Workspace = { available: false, saved: undefined };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const read = connect()
     .then(get)
-    .then((saved): Workspace => ({ available: true, saved }), () => unavailable);
+    .then((stored): Workspace => ({ available: true, ...pickNewer(stored, readBackup()) }), () => unavailable);
   const timeout = new Promise<Workspace>((resolve) => {
     timer = setTimeout(() => resolve(unavailable), OPEN_TIMEOUT_MS);
   });
   return Promise.race([read, timeout]).finally(() => clearTimeout(timer));
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const numberIn = (v: unknown, min: number, max: number, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? clamp(v, min, max) : fallback;
@@ -98,6 +136,13 @@ export function restoreProblem(saved: unknown, fresh: Problem): Problem | null {
     ids.add(id);
     tests.push({ id, input: t.input, expected: typeof t.expected === 'string' ? t.expected : null });
   }
+  const files: Record<string, string> = {};
+  if (isRecord(p.files)) {
+    for (const [name, text] of Object.entries(p.files)) {
+      if (Object.keys(files).length >= MAX_FILES) break;
+      if (isFileName(name) && typeof text === 'string') files[name] = text.slice(0, MAX_FILE_CHARS);
+    }
+  }
   return {
     name: typeof p.name === 'string' ? p.name : fresh.name,
     time_limit_ms: numberIn(p.time_limit_ms, LIMITS.minTimeMs, LIMITS.maxTimeMs, fresh.time_limit_ms),
@@ -107,25 +152,33 @@ export function restoreProblem(saved: unknown, fresh: Problem): Problem | null {
     std: typeof p.std === 'string' && Object.hasOwn(STANDARDS, p.std) ? (p.std as Standard) : fresh.std,
     source: typeof p.source === 'string' ? p.source : fresh.source,
     tests: tests.length ? tests : fresh.tests,
+    files,
   };
 }
 
-export function createSaver(available: boolean, onStatus: (status: SaveStatus) => void): Saver {
+export function createSaver(available: boolean, onStatus: (status: SaveStatus) => void, loadedAt = 0): Saver {
   let pending: Problem | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let latest = 0;
+  let lastStamp = loadedAt;
+  let newest: SavedRecord | null = null;
+  let confirmed = 0;
 
   const flush = () => {
     clearTimeout(timer);
     timer = undefined;
     if (!pending) return;
-    const value = { format: FORMAT, problem: pending };
+    lastStamp = Math.max(Date.now(), lastStamp + 1);
+    const record: SavedRecord = { format: FORMAT, savedAt: lastStamp, problem: pending };
+    newest = record;
     pending = null;
     const seq = ++latest;
     connect()
-      .then((db) => put(db, value))
+      .then((db) => put(db, record))
       .then(
         () => {
+          confirmed = Math.max(confirmed, record.savedAt);
+          clearBackup(confirmed);
           if (seq === latest) onStatus('saved');
         },
         (e) => {
@@ -144,5 +197,9 @@ export function createSaver(available: boolean, onStatus: (status: SaveStatus) =
       timer = setTimeout(flush, SAVE_DELAY_MS);
     },
     flush,
+    hide() {
+      flush();
+      if (newest && newest.savedAt > confirmed) writeBackup(newest);
+    },
   };
 }

@@ -27,12 +27,13 @@ export const freshProblem = (source: string): Problem => ({
   checker: 'tokens',
   eps: 1e-6,
   std: DEFAULT_STANDARD,
+  files: {},
   source,
   tests: [{ id: newCaseId(), input: '', expected: '' }],
 });
 
 export const isFresh = (p: Problem, startingCode: string) =>
-  p.source === startingCode && !p.name.trim() && p.tests.every((t) => !t.input && !t.expected);
+  p.source === startingCode && !p.name.trim() && p.tests.every((t) => !t.input && !t.expected) && !Object.keys(p.files).length;
 
 export const api = {
   startRun: async (body: RunRequest) => ({
