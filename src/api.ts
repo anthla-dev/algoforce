@@ -1,9 +1,22 @@
-import type { Language, Problem, RunEvent } from './types';
+import type { Problem, RunEvent, Standard } from './types';
 import { cancelRun, startRun, subscribeRun, type RunRequest } from './judge/runner';
 
 export type { RunRequest };
 
-export const CPP: Language = { id: 'cpp20', name: 'C++20 (Clang, in your browser)', monaco: 'cpp' };
+declare const __CLANG_VERSION__: string;
+
+export const CLANG = `Clang ${__CLANG_VERSION__.split('.')[0]}`;
+
+export const STANDARDS: { id: Standard; label: string }[] = [
+  { id: 'c++23', label: 'C++23' },
+  { id: 'c++20', label: 'C++20' },
+];
+
+export const DEFAULT_STANDARD: Standard = 'c++23';
+
+export const standardLabel = (std: Standard) => STANDARDS.find((s) => s.id === std)?.label ?? std;
+
+export const languageName = (std: Standard) => `${standardLabel(std)} (${CLANG}, in your browser)`;
 
 export const newCaseId = () => Math.random().toString(36).slice(2, 14);
 
@@ -13,6 +26,7 @@ export const freshProblem = (source: string): Problem => ({
   memory_limit_mb: 256,
   checker: 'tokens',
   eps: 1e-6,
+  std: DEFAULT_STANDARD,
   source,
   tests: [{ id: newCaseId(), input: '', expected: '' }],
 });

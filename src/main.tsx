@@ -44,9 +44,14 @@ monaco.editor.defineTheme('algoforce-ink', {
   },
 });
 
-document.fonts?.ready.then(() => monaco.editor.remeasureFonts());
+document.fonts?.addEventListener('loadingdone', () => monaco.editor.remeasureFonts());
 
-loadWorkspace().then((workspace) => {
+const editorFont = Promise.race([
+  document.fonts?.load("14px 'JetBrains Mono Variable'").catch(() => undefined),
+  new Promise((resolve) => setTimeout(resolve, 2000)),
+]);
+
+Promise.all([loadWorkspace(), editorFont]).then(([workspace]) => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App workspace={workspace} />

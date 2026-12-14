@@ -18,7 +18,7 @@ using namespace std;
 int main() {
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
-
+    
     return 0;
 }
 `;
@@ -27,6 +27,12 @@ export const defaultTemplate = (tabSize: TabSize) =>
   BASE_TEMPLATE.replace(/^(?: {4})+/gm, (indent) => ' '.repeat((indent.length / 4) * tabSize));
 
 export const startingCode = (prefs: EditorPrefs) => prefs.template ?? defaultTemplate(prefs.tabSize);
+
+export function startPosition(code: string): { line: number; column: number } | null {
+  const lines = code.split('\n');
+  const i = lines.findIndex((l) => l.length > 0 && l.trim() === '');
+  return i < 0 ? null : { line: i + 1, column: lines[i].length + 1 };
+}
 
 export function loadPrefs(): EditorPrefs {
   let saved: Record<string, unknown> = {};

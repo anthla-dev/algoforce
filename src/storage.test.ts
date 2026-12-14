@@ -15,6 +15,7 @@ describe('restoreProblem', () => {
       memory_limit_mb: 512,
       checker: 'float',
       eps: 1e-9,
+      std: 'c++20',
       source: '#include <cstdio>\nint main() { puts("1"); }\n',
       tests: [
         { id: 'a', input: '3\n1 2 3\n', expected: '6\n' },
@@ -33,9 +34,14 @@ describe('restoreProblem', () => {
   });
 
   it('falls back to defaults for damaged fields', () => {
-    const p = restoreProblem(saved({ name: 7, time_limit_ms: 'fast', memory_limit_mb: NaN, checker: 'toString', eps: null, source: 1, tests: 'none' }), fresh)!;
+    const p = restoreProblem(saved({ name: 7, time_limit_ms: 'fast', memory_limit_mb: NaN, checker: 'toString', eps: null, std: 'toString', source: 1, tests: 'none' }), fresh)!;
     expect({ ...p, tests: [] }).toEqual({ ...fresh, tests: [] });
     expect(p.tests).toEqual(fresh.tests);
+  });
+
+  it('defaults to C++23 when the standard is missing or unknown', () => {
+    expect(restoreProblem(saved({ source: '', tests: [] }), fresh)!.std).toBe('c++23');
+    expect(restoreProblem(saved({ std: 'c++98', source: '', tests: [] }), fresh)!.std).toBe('c++23');
   });
 
   it('keeps limits inside the allowed range', () => {

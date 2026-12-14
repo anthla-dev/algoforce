@@ -1,6 +1,6 @@
 import { newCaseId } from './api';
 import { LIMITS, clamp } from './judge/limits';
-import type { Checker, Problem, TestCase } from './types';
+import type { Checker, Problem, Standard, TestCase } from './types';
 
 const DB_NAME = 'algoforce-workspace';
 const STORE = 'workspace';
@@ -10,6 +10,7 @@ const OPEN_TIMEOUT_MS = 3000;
 const SAVE_DELAY_MS = 300;
 
 const CHECKERS: Record<Checker, true> = { tokens: true, tokens_ci: true, float: true, lines: true, exact: true };
+const STANDARDS: Record<Standard, true> = { 'c++20': true, 'c++23': true };
 
 export type SaveStatus = 'saved' | 'unavailable' | 'full' | 'failed';
 
@@ -103,6 +104,7 @@ export function restoreProblem(saved: unknown, fresh: Problem): Problem | null {
     memory_limit_mb: numberIn(p.memory_limit_mb, LIMITS.minMemoryMb, LIMITS.maxMemoryMb, fresh.memory_limit_mb),
     checker: typeof p.checker === 'string' && Object.hasOwn(CHECKERS, p.checker) ? (p.checker as Checker) : fresh.checker,
     eps: numberIn(p.eps, 0, 1, fresh.eps),
+    std: typeof p.std === 'string' && Object.hasOwn(STANDARDS, p.std) ? (p.std as Standard) : fresh.std,
     source: typeof p.source === 'string' ? p.source : fresh.source,
     tests: tests.length ? tests : fresh.tests,
   };

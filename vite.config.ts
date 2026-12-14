@@ -13,12 +13,15 @@ const useNpmDomPurify = {
   },
 };
 
+const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
+
 export default defineConfig({
   plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, react()],
   optimizeDeps: { rolldownOptions: { plugins: [useNpmDomPurify] } },
   define: { __CLANG_VERSION__: JSON.stringify(clangVersion) },
   worker: { format: 'es' },
-  server: { port: 5173 },
+  server: { port: 5173, headers: isolation },
+  preview: { headers: isolation },
   build: { chunkSizeWarningLimit: 8000 },
   test: { environment: 'node', include: ['src/**/*.test.ts'] },
 });

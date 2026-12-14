@@ -1,3 +1,4 @@
+import type { Standard } from '../types';
 import { clangArgs } from './flags';
 import { STDCXX_H } from './header';
 import { addStackCheck } from './stackcheck';
@@ -61,7 +62,7 @@ const bundleUrl = `${base}bundle.js`;
 const load = () => (clang ??= import(bundleUrl).catch((err) => { clang = null; throw err; }));
 
 type Init = { type: 'init'; modules: [string, WebAssembly.Module][]; resources: ArrayBuffer | null };
-type Job = { id: number; source: string; memoryMb: number };
+type Job = { id: number; source: string; memoryMb: number; std: Standard };
 
 self.onmessage = async (e: MessageEvent<Init | Job>) => {
   if ('type' in e.data) {
@@ -69,7 +70,7 @@ self.onmessage = async (e: MessageEvent<Init | Job>) => {
     resources = e.data.resources;
     return;
   }
-  const { id, source, memoryMb } = e.data;
+  const { id, source, memoryMb, std } = e.data;
   const t0 = performance.now();
   const dec = new TextDecoder();
   let log = '';
@@ -77,7 +78,7 @@ self.onmessage = async (e: MessageEvent<Init | Job>) => {
   try {
     const { runClang } = await load();
     post({ id, phase: 'compiling' });
-    const out = await runClang(clangArgs(memoryMb), { 'main.cpp': source, bits: { 'stdc++.h': STDCXX_H } }, { stdout: sink, stderr: sink });
+    const out = await runClang(clangArgs(memoryMb, std), { 'main.cpp': source, bits: { 'stdc++.h': STDCXX_H } }, { stdout: sink, stderr: sink });
     const checked = addStackCheck(out['main.wasm']);
     const wasm = checked ?? out['main.wasm'];
     post({ id, ok: true, wasm, stackCheck: checked !== null, log, ms: Math.round(performance.now() - t0) }, [wasm.buffer]);

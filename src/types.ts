@@ -1,11 +1,6 @@
 export type Verdict = 'AC' | 'WA' | 'TLE' | 'MLE' | 'OLE' | 'RE' | 'CE' | 'RAN' | 'IE' | 'SKIP';
 export type Checker = 'tokens' | 'tokens_ci' | 'float' | 'lines' | 'exact';
-
-export interface Language {
-  id: string;
-  name: string;
-  monaco: string;
-}
+export type Standard = 'c++20' | 'c++23';
 
 export interface TestCase {
   id: string;
@@ -19,6 +14,7 @@ export interface Problem {
   memory_limit_mb: number;
   checker: Checker;
   eps: number;
+  std: Standard;
   source: string;
   tests: TestCase[];
 }
@@ -77,7 +73,7 @@ export interface DoneEvent {
 }
 
 export type RunEvent =
-  | { type: 'compiling'; language: string }
+  | { type: 'compiling'; std: Standard }
   | ({ type: 'compile' } & CompileEvent)
   | { type: 'case_start'; id: string }
   | { type: 'case'; result: CaseResult }

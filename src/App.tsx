@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CPP, api, freshProblem, isFresh, newCaseId, streamRun } from './api';
+import { CLANG, STANDARDS, api, freshProblem, isFresh, languageName, newCaseId, streamRun } from './api';
 import { CaseCard } from './components/CaseCard';
-import { CodeEditor } from './components/CodeEditor';
+import { CodeEditor, type Reveal } from './components/CodeEditor';
 import { SettingsDialog } from './components/SettingsDialog';
 import { TemplateDialog } from './components/TemplateDialog';
+import { TerminalPanel } from './components/TerminalPanel';
 import { LIMITS } from './judge/limits';
-import { defaultTemplate, loadPrefs, savePrefs, startingCode, type EditorPrefs } from './prefs';
+import { EDITOR_MIN_HEIGHT, TERMINAL_MIN_HEIGHT, loadLayout, saveLayout, type Layout } from './layout';
+import { defaultTemplate, loadPrefs, savePrefs, startPosition, startingCode, type EditorPrefs } from './prefs';
 import { createSaver, restoreProblem, type SaveStatus, type Workspace } from './storage';
+import { focus as focusTerminal } from './terminal/session';
 import { VerdictStrip } from './components/VerdictStrip';
-import type { CaseState, CompileEvent, Diagnostic, DoneEvent, Problem, RunEvent, RunPhase, TestCase } from './types';
+import type { CaseState, CompileEvent, Diagnostic, DoneEvent, Problem, RunEvent, RunPhase, Standard, TestCase } from './types';
 import { modKey } from './verdicts';
+
+const startReveal = (source: string): Reveal | null => {
+  const at = startPosition(source);
+  return at && { ...at, nonce: Date.now() };
+};
 
 function fileName(name: string) {
   const base = name.trim().replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
@@ -48,7 +56,9 @@ export default function App({ workspace }: { workspace: Workspace }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [split, setSplit] = useState(56);
-  const [reveal, setReveal] = useState<{ line: number; nonce: number } | null>(null);
+  const [layout, setLayout] = useState<Layout>(loadLayout);
+  const [reveal, setReveal] = useState<Reveal | null>(() =>
+    problem.source === startingCode(prefs) ? startReveal(problem.source) : null);
 
   const problemRef = useRef(problem);
   problemRef.current = problem;
@@ -59,12 +69,15 @@ export default function App({ workspace }: { workspace: Workspace }) {
   const activeRun = useRef<{ id: string; close: () => void } | null>(null);
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
   const mainRef = useRef<HTMLDivElement>(null);
+  const leftRef = useRef<HTMLDivElement>(null);
 
-  const update = useCallback((patch: Partial<Problem>) => {
-    const next = { ...problemRef.current, ...patch };
+  const commit = useCallback((next: Problem) => {
     problemRef.current = next;
     setProblem(next);
-  }, []);
+    saver.schedule(next);
+  }, [saver]);
+
+  const update = useCallback((patch: Partial<Problem>) => commit({ ...problemRef.current, ...patch }), [commit]);
 
   const resetRun = useCallback(() => {
     activeRun.current?.close();
@@ -82,8 +95,8 @@ export default function App({ workspace }: { workspace: Workspace }) {
     if (activeRun.current) api.cancelRun(activeRun.current.id).catch(() => {});
     resetRun();
     const next = freshProblem(startingCode(prefsRef.current));
-    problemRef.current = next;
-    setProblem(next);
+    commit(next);
+    setReveal(startReveal(next.source));
   };
 
   const download = useCallback(() => {
@@ -162,7 +175,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
     });
     try {
       const { run_id } = await api.startRun({
-        language: CPP.id,
+        std: p.std,
         source: p.source,
         tests: tests.map((t) => ({ id: t.id, input: t.input, expected: t.expected })),
         time_limit_ms: p.time_limit_ms,
@@ -187,8 +200,25 @@ export default function App({ workspace }: { workspace: Workspace }) {
     if (activeRun.current) api.cancelRun(activeRun.current.id).catch(() => {});
   }, []);
 
+  const updateLayout = useCallback((patch: Partial<Layout>) => setLayout((l) => ({ ...l, ...patch })), []);
+
+  useEffect(() => saveLayout(layout), [layout]);
+
+  const terminalMaxHeight = useCallback(() => {
+    const left = leftRef.current?.getBoundingClientRect().height ?? 600;
+    return Math.max(TERMINAL_MIN_HEIGHT, left - EDITOR_MIN_HEIGHT);
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote' && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        setLayout((l) => {
+          if (!l.terminalOpen) requestAnimationFrame(() => focusTerminal());
+          return { ...l, terminalOpen: !l.terminalOpen };
+        });
+        return;
+      }
       if (!(e.metaKey || e.ctrlKey) || document.querySelector('dialog[open]')) return;
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -231,12 +261,13 @@ export default function App({ workspace }: { workspace: Workspace }) {
     prefsRef.current = next;
     setPrefs(next);
     const after = startingCode(next);
-    if (after !== before && problemRef.current.source === before) update({ source: after });
+    if (after !== before && problemRef.current.source === before) {
+      update({ source: after });
+      setReveal(startReveal(after));
+    }
   };
 
   useEffect(() => savePrefs(prefs), [prefs]);
-
-  useEffect(() => saver.schedule(problem), [saver, problem]);
 
   useEffect(() => {
     const onHidden = () => {
@@ -293,6 +324,15 @@ export default function App({ workspace }: { workspace: Workspace }) {
             value={problem.name}
             onChange={(e) => update({ name: e.target.value })}
           />
+          <select
+            className="std"
+            aria-label="C++ standard"
+            title={`Compiled by ${CLANG} in your browser`}
+            value={problem.std}
+            onChange={(e) => update({ std: e.target.value as Standard })}
+          >
+            {STANDARDS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
           {saveStatus !== 'saved' && (
             <span className="save-warning" role="status" title={NOT_SAVED[saveStatus].detail}>
               {NOT_SAVED[saveStatus].label}
@@ -316,11 +356,11 @@ export default function App({ workspace }: { workspace: Workspace }) {
       </header>
 
       <div className="main" ref={mainRef} style={{ gridTemplateColumns: `${split}% 6px 1fr` }}>
-        <div className="left">
+        <div className="left" ref={leftRef}>
           <div className="editor">
             <CodeEditor
               path="main.cpp"
-              language={CPP.monaco}
+              language="cpp"
               value={problem.source}
               markers={markers}
               onChange={(source) => update({ source })}
@@ -355,6 +395,13 @@ export default function App({ workspace }: { workspace: Workspace }) {
               <pre>{compile.output}</pre>
             </details>
           )}
+          <TerminalPanel
+            problem={problem}
+            fontSize={prefs.fontSize}
+            layout={layout}
+            maxHeight={terminalMaxHeight}
+            onLayout={updateLayout}
+          />
         </div>
 
         <div className="divider" onPointerDown={startDrag} role="separator" aria-orientation="vertical" aria-label="Resize panels" />
@@ -367,7 +414,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
             phase={phase}
             summary={summary}
             compileReason={compileSummary}
-            languageName={CPP.name}
+            languageName={languageName(problem.std)}
             error={runError}
           />
           <div className="cases">

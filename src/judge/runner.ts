@@ -1,4 +1,4 @@
-import type { CaseResult, Checker, Diagnostic, RunEvent, TestCase, Verdict } from '../types';
+import type { CaseResult, Checker, Diagnostic, RunEvent, Standard, TestCase, Verdict } from '../types';
 import type { CheckResult } from './checkers';
 import type { diffWindow } from './diff';
 import { classify, type RawRun } from './classify';
@@ -12,7 +12,7 @@ const START_TIMEOUT_MS = 30_000;
 const CHECK_TIMEOUT_MS = 60_000;
 
 export interface RunRequest {
-  language: string; source: string; tests: TestCase[];
+  std: Standard; source: string; tests: TestCase[];
   time_limit_ms: number; memory_limit_mb: number; checker: Checker; eps: number;
 }
 
@@ -54,8 +54,8 @@ async function sha256(text: string) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function compile(run: Run, source: string, memoryMb: number): Promise<Compiled> {
-  const key = await sha256(`${__CLANG_VERSION__}\0${memoryMb}\0${source}`);
+async function compile(run: Run, source: string, memoryMb: number, std: Standard): Promise<Compiled> {
+  const key = await sha256(`${__CLANG_VERSION__}\0${std}\0${memoryMb}\0${source}`);
   const hit = wasmCache.get(key);
   if (hit) return { ok: true, wasm: hit, log: '', ms: 0, cached: true };
   const w = (compiler ??= newCompiler());
@@ -78,7 +78,7 @@ async function compile(run: Run, source: string, memoryMb: number): Promise<Comp
     run.abort = () => done({ ok: false, log: '', ms: 0, reason: 'cancelled' });
     w.addEventListener('message', onMsg);
     w.addEventListener('error', onErr);
-    w.postMessage({ id, source, memoryMb });
+    w.postMessage({ id, source, memoryMb, std });
   });
   if (res.ok && res.wasm) {
     wasmCache.set(key, res.wasm);
@@ -161,8 +161,8 @@ async function judgeCase(run: Run, wasm: Uint8Array, req: RunRequest, c: TestCas
 
 async function execute(run: Run, req: RunRequest) {
   try {
-    run.emit({ type: 'compiling', language: req.language });
-    const comp = await compile(run, req.source, req.memory_limit_mb);
+    run.emit({ type: 'compiling', std: req.std });
+    const comp = await compile(run, req.source, req.memory_limit_mb, req.std);
     const output = comp.log.slice(0, 256 * 1024);
     const diags = diagnostics(output);
     const tooBig = !comp.ok && /maximum memory too small, (\d+) bytes needed/.exec(output);

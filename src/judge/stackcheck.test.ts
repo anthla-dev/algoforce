@@ -9,7 +9,7 @@ type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<st
 const { runClang } = yowasp as unknown as { runClang: RunClang };
 
 async function build(source: string): Promise<Uint8Array> {
-  const out = await runClang(clangArgs(256), { 'main.cpp': source, bits: { 'stdc++.h': STDCXX_H } }, { stdout: null, stderr: null });
+  const out = await runClang(clangArgs(256, 'c++23'), { 'main.cpp': source, bits: { 'stdc++.h': STDCXX_H } }, { stdout: null, stderr: null });
   return out['main.wasm'] as Uint8Array;
 }
 

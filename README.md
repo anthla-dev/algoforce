@@ -2,7 +2,7 @@
 
 A browser IDE for Codeforces-style problems. Write C++ next to your test cases, press Run, and get a verdict for each case (AC, WA, TLE, MLE, RE, OLE, CE) with run time, memory, and a diff around the first mismatch.
 
-Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and your code and test cases are saved in the browser, so a reload picks up where you left off. The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
+Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and your code and test cases are saved in the browser, so a reload picks up where you left off. Under the editor there is a Linux terminal with `bash` and `g++`, also running inside the tab. The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
 
 Live site: https://algoforce.pages.dev
 
@@ -13,7 +13,9 @@ Live site: https://algoforce.pages.dev
 | Run every case | Ctrl/⌘ + Enter |
 | Rerun only the cases that didn't pass | Ctrl/⌘ + Shift + Enter |
 | Download the code as a `.cpp` file | Ctrl/⌘ + S |
+| Show or hide the terminal | Ctrl + ` |
 
+- **C++23 or C++20:** pick the standard from the menu next to the problem name. New problems start with C++23, and the choice is saved with the problem.
 - **Leave Expected output empty** to just run a case. It shows as "Ran without a check", and **Use as expected output** copies the program's output into the case. The button is turned off when the output was longer than 64 KB, because only the first 64 KB is kept.
 - **Settings** (top right) holds two kinds of options:
   - for the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact). These are saved with the problem;
@@ -24,6 +26,12 @@ Live site: https://algoforce.pages.dev
   - Saved work stays in this browser on this device. Clearing the site's data, or browsing in a private window and closing it, deletes it.
   - If the site is open in two tabs, the tab you changed last is what's saved.
   - If the browser won't let the site store data, or storage is full, the bar shows **Not saved** next to the problem name. Hover over it for the reason, and download your code before you leave.
+- **Terminal:** the panel under the editor is a Debian Linux shell with `bash`, `g++` and the usual command-line tools, running inside the tab. Nothing is sent to a server.
+  - Press **Start terminal** the first time. Linux downloads as it's needed, so the first start and the first `g++` can take a minute. After that it starts by itself whenever the panel is open.
+  - `~/algoforce` holds the editor's code as `main.cpp` and each case as `1.in`, `2.in`, ..., with expected output as `1.ans`, `2.ans`, .... They follow the editor as you type and are read-only in the terminal, so edit code in the editor. For example: `g++ -std=c++23 -O2 main.cpp -o main && ./main < 1.in`.
+  - Files you create yourself are kept in this browser between visits. **Reset Linux** deletes them and starts Linux fresh.
+  - Drag the panel's top edge to resize it. Ctrl + ` hides and shows it.
+  - The terminal's `g++` is GCC for 32-bit Linux. It is separate from the Clang that **Run** uses, and much slower. There is no internet access inside it.
 
 ## Deploying to Cloudflare Pages
 
@@ -77,6 +85,14 @@ curl -sI https://algoforce.pages.dev/clang/22.0.0-git20695-13/llvm.core.wasm.bin
 ```
 
 The response should include `cache-control: public, max-age=31536000, immutable`. The folder name is the version of the `@yowasp/clang` package.
+
+The terminal needs the page to be cross-origin isolated. To confirm those headers are served:
+
+```bash
+curl -sI https://algoforce.pages.dev/ | grep -i cross-origin
+```
+
+The response should include `cross-origin-opener-policy: same-origin` and `cross-origin-embedder-policy: require-corp`.
 
 ### Deploying automatically from GitHub
 
@@ -152,12 +168,13 @@ Every program runs in a background worker that is shut down when its case ends, 
 
 ## How it differs from Codeforces
 
-- **Compiler:** Clang 22 targeting WebAssembly, with `-std=c++20 -O2 -flto=thin -DONLINE_JUDGE -fno-exceptions`. That means:
+- **Compiler:** Clang 22 targeting WebAssembly, with `-std=c++23` (or `-std=c++20`) and `-O2 -flto=thin -DONLINE_JUDGE -fno-exceptions`. That means:
   - no `try`/`catch`;
   - no `<ext/pb_ds>`;
   - `long` and `size_t` are 32-bit;
   - writing through a null pointer doesn't crash;
-  - `<bits/stdc++.h>` is a stand-in that includes the common standard headers but no threading headers.
+  - `<bits/stdc++.h>` is a stand-in that includes the common standard headers but no threading headers. In C++23 it also includes `<print>`, `<expected>`, `<mdspan>`, `<flat_map>` and `<flat_set>`;
+  - the standard library is LLVM's libc++, which doesn't have `views::enumerate`, `views::chunk`, `views::slide`, `views::stride`, `views::cartesian_product`, `<generator>` or `<stacktrace>` yet. `std::print`, `std::expected`, `ranges::to`, `views::zip`, `views::adjacent`, `ranges::fold_left` and deducing `this` work.
 - **Time:** wall-clock time in your browser, roughly 2× slower than native. The time limit is therefore doubled.
 - **Memory:** the figure shown excludes the reserved stack.
 - **Stack:** a quarter of the memory limit, at most 64 MB. In Chrome, simple recursion fails beyond about 13,000 calls.
@@ -178,6 +195,11 @@ Every program runs in a background worker that is shut down when its case ends, 
   - `overrides` in `package.json` raises Monaco's npm dependency to 3.5.1.
   - The `use-npm-dompurify` plugin in `vite.config.ts` points Monaco's import of its bundled copy at that package, in both the build and the dev server.
   - Remove both once Monaco ships DOMPurify 3.5.0 or later.
+- **Terminal.** The terminal runs [CheerpX](https://cheerpx.io), the engine behind [WebVM](https://webvm.io), which runs 32-bit x86 Linux programs as WebAssembly.
+  - `src/terminal/session.ts` loads CheerpX from Leaning Technologies' CDN when the terminal starts. It streams the Debian disk image that WebVM uses from `disks.webvm.io`, and keeps changes and downloaded blocks in this browser's IndexedDB.
+  - The editor's files are written to an in-memory folder mounted at `/algoforce`. `src/terminal/files.ts` holds a `bash` startup file that links them into `~/algoforce` before each prompt and passes on the panel's size.
+  - CheerpX needs `SharedArrayBuffer`, so `public/_headers` makes every page cross-origin isolated (`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`). `vite.config.ts` sends the same headers in `npm run dev` and `vite preview`.
+  - CheerpX is proprietary. Its licence lets individuals use it for free, including in public-facing projects; organisations need a commercial licence.
 - **Stop.** Stopping a run discards the compile worker. The already-loaded compiler is handed to the next worker, so compiling again doesn't download it again.
 
 ## Project layout
@@ -186,9 +208,11 @@ Every program runs in a background worker that is shut down when its case ends, 
 | --- | --- |
 | `src/App.tsx` | The page: problem bar, editor, test cases, verdicts |
 | `src/api.ts` | The C++ language settings, the starting template and a fresh problem; run entry points used by the page |
-| `src/components/` | Editor, case cards, verdict card, diff view, settings and template windows |
+| `src/components/` | Editor, case cards, verdict card, diff view, terminal panel, settings and template windows |
 | `src/prefs.ts` | Editor settings and the starting template, saved in this browser |
 | `src/storage.ts` | Saves the open problem (code, cases, settings) in this browser's IndexedDB and restores it on load |
+| `src/layout.ts` | The terminal panel's size and whether it's open, saved in this browser |
+| `src/terminal/` | The Linux terminal: starting CheerpX, the shell, and the files it shares with the editor |
 | `src/judge/runner.ts` | Compiles once, runs each case in its own worker, enforces limits, reports verdicts |
 | `src/judge/compile.worker.ts` | Runs Clang in a worker and loads the toolchain |
 | `src/judge/run.worker.ts` | Runs one test case and checks its output |
@@ -197,7 +221,7 @@ Every program runs in a background worker that is shut down when its case ends, 
 | `src/judge/stackcheck.ts` | Adds the stack-overflow check to compiled programs |
 | `src/judge/flags.ts`, `limits.ts`, `header.ts` | Compiler flags; stack size and the run limits; the stand-in `<bits/stdc++.h>` |
 | `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files; runs before `dev` and `build` |
-| `public/_headers` | Cloudflare rule that caches the compiler for a year |
+| `public/_headers` | Cloudflare rules: cross-origin isolation for every page, and a year-long cache for the compiler |
 | `wrangler.toml` | Cloudflare Pages project name and output folder |
 | `.github/workflows/deploy.yml` | Tests and deploys every push to `main` |
 

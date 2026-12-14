@@ -12,8 +12,24 @@ interface Props {
   onChange: (value: string) => void;
   onRun: (mode: 'all' | 'failing') => void;
   onDownload: () => void;
-  revealLine: { line: number; nonce: number } | null;
+  revealLine: Reveal | null;
   prefs: EditorPrefs;
+}
+
+export interface Reveal {
+  line: number;
+  column?: number;
+  nonce: number;
+}
+
+function reveal(editor: Monaco.editor.IStandaloneCodeEditor, at: Reveal) {
+  const model = editor.getModel();
+  if (!model) return;
+  const lineNumber = Math.min(Math.max(1, at.line), model.getLineCount());
+  const column = Math.min(at.column ?? 1, model.getLineMaxColumn(lineNumber));
+  editor.setPosition({ lineNumber, column });
+  editor.revealLineInCenterIfOutsideViewport(lineNumber);
+  editor.focus();
 }
 
 export function editorOptions(prefs: EditorPrefs, inDialog: boolean): Monaco.editor.IStandaloneEditorConstructionOptions {
@@ -54,6 +70,8 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
   handlers.current = { onRun, onDownload };
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
+  const revealRef = useRef(revealLine);
+  revealRef.current = revealLine;
 
   const onMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
@@ -64,7 +82,8 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
     editor.addCommand(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter, () => handlers.current.onRun('failing'), 'algoforceMainEditor');
     editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => handlers.current.onDownload(), 'algoforceMainEditor');
     applyIndent(editor, prefsRef.current.tabSize);
-    editor.focus();
+    if (revealRef.current) reveal(editor, revealRef.current);
+    else editor.focus();
   };
 
   useEffect(() => {
@@ -91,11 +110,7 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
   }, [markers, path]);
 
   useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor || !revealLine) return;
-    editor.revealLineInCenter(revealLine.line);
-    editor.setPosition({ lineNumber: revealLine.line, column: 1 });
-    editor.focus();
+    if (editorRef.current && revealLine) reveal(editorRef.current, revealLine);
   }, [revealLine]);
 
   const options = useMemo(() => editorOptions(prefs, false), [prefs]);
