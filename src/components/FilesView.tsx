@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { SOURCE } from '../terminal/gpp';
+import { fileText } from '../terminal/parse';
 import { isCpp } from '../tabs';
 import { CppIcon, Icon } from './Icon';
 import { RenameInput } from './RenameInput';
@@ -31,7 +32,7 @@ export function FilesView({ files, active, onOpen, onRename, onDelete, check }: 
             aria-selected={name === active}
             tabIndex={0}
             className={`explorer-row${name === active ? ' active' : ''}`}
-            title={name === SOURCE ? 'main.cpp, your solution' : `${name}, ${files[name].length.toLocaleString()} characters`}
+            title={name === SOURCE ? 'main.cpp, your solution' : `${name}, ${(fileText(files, name) ?? '').length.toLocaleString()} characters`}
             onClick={() => onOpen(name)}
             onKeyDown={(e) => {
               if (renaming) return;

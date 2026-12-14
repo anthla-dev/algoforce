@@ -1,8 +1,8 @@
 import { compileProgram } from '../judge/runner';
 import type { Standard } from '../types';
 import { COMPILERS, SOURCE, planCompile } from './gpp';
-import { isFileName, parse, type Command } from './parse';
-import { MAX_FILES, MAX_FILE_CHARS } from './limits';
+import { fileText, hasFile, isFileName, parse, type Command } from './parse';
+import { MAX_FILES, fileRoom } from './limits';
 import { canTypeInput, spawn, type ExitInfo } from './process';
 
 export interface ShellHost {
@@ -41,6 +41,8 @@ const PROMPT_LEN = 2;
 const HINT = 'type help to see the commands';
 const HISTORY_KEY = 'algoforce.history';
 const HISTORY_MAX = 200;
+const HISTORY_LINE_MAX = 4096;
+const COMMAND_MAX = 16 * 1024;
 const TERMINAL_CAP = 2 * 1024 * 1024;
 const OUTPUT_LIMIT = 64 * 1024 * 1024;
 const BUILTINS = ['cat', 'cd', 'clear', 'code', 'echo', 'help', 'ls', 'rm', 'time'];
@@ -92,10 +94,20 @@ function splitKeys(data: string): string[] {
       }
       continue;
     }
-    const cp = data.codePointAt(i)!;
-    const ch = String.fromCodePoint(cp);
-    keys.push(ch);
-    i += ch.length;
+    // A run of ordinary characters (a paste, say) is one key, so pasting a big input stays fast.
+    let j = i;
+    while (j < data.length) {
+      const c = data.charCodeAt(j);
+      if (c < 0x20 || c === 0x7f) break;
+      j++;
+    }
+    if (j > i) {
+      keys.push(data.slice(i, j));
+      i = j;
+      continue;
+    }
+    keys.push(data[i]);
+    i += 1;
   }
   return keys;
 }
@@ -127,6 +139,7 @@ export class Shell {
   private interrupt: (() => void) | null = null;
   private atLineStart = true;
   private lastRun: ExitInfo | null = null;
+  private tooLong = 0;
 
   constructor(private host: ShellHost) {}
 
@@ -165,7 +178,13 @@ export class Shell {
       else this.inputKey(keys[k]);
     }
     this.flushEcho();
-    if (this.dirty && this.mode === 'prompt') this.render();
+    if (this.tooLong && this.mode === 'prompt') {
+      const size = this.tooLong < 1048576 ? `${Math.ceil(this.tooLong / 1024)} KB` : `${(this.tooLong / 1048576).toFixed(1)} MB`;
+      this.tooLong = 0;
+      this.render();
+      this.out(`\n${dim(`[that paste is ${size}, too long for a command (16 KB at most), so it was left out; for a big input, paste it into a file tab, then run ./main < in1]`)}\n`);
+      this.render(true);
+    } else if (this.dirty && this.mode === 'prompt') this.render();
   }
 
   private isBusy() {
@@ -237,7 +256,14 @@ export class Shell {
 
   private promptKey(k: string) {
     const { line, cursor } = this;
-    if (printable(k)) return this.setLine(line.slice(0, cursor) + k + line.slice(cursor), cursor + k.length);
+    if (printable(k)) {
+      // A paste that would make the command longer than 16 KB was almost surely meant as a program's input.
+      if (line.length + k.length > COMMAND_MAX) {
+        this.tooLong = k.length;
+        return;
+      }
+      return this.setLine(line.slice(0, cursor) + k + line.slice(cursor), cursor + k.length);
+    }
     switch (k) {
       case '\r':
       case '\n': {
@@ -403,7 +429,7 @@ export class Shell {
   }
 
   private remember(line: string) {
-    if (!line.trim() || this.history[this.history.length - 1] === line) return;
+    if (!line.trim() || line.length > HISTORY_LINE_MAX || this.history[this.history.length - 1] === line) return;
     this.history.push(line);
     if (this.history.length > HISTORY_MAX) this.history.splice(0, this.history.length - HISTORY_MAX);
     try {
@@ -435,7 +461,7 @@ export class Shell {
 
   private readFile(name: string): string | null {
     if (name === SOURCE || name === `./${SOURCE}`) return this.host.source();
-    return this.host.files()[name.replace(/^\.\//, '')] ?? null;
+    return fileText(this.host.files(), name.replace(/^\.\//, '')) ?? null;
   }
 
   private terminalSink(): Sink {
@@ -463,8 +489,10 @@ export class Shell {
     if (name === SOURCE) return `algoforce: ${SOURCE} is the editor's code and can't be written here`;
     if (!isFileName(name)) return `algoforce: ${target.file}: can't create a file with that name`;
     const files = this.host.files();
-    if (!(name in files) && Object.keys(files).length >= MAX_FILES) return `algoforce: ${name}: too many files (at most ${MAX_FILES}); rm some first`;
-    let text = target.append ? files[name] ?? '' : '';
+    if (!hasFile(files, name) && Object.keys(files).length >= MAX_FILES) return `algoforce: ${name}: too many files (at most ${MAX_FILES}); rm some first`;
+    let text = target.append ? fileText(files, name) ?? '' : '';
+    const room = fileRoom(files, name);
+    if (text.length > room) text = text.slice(0, room);
     let cut = false;
     this.programs.delete(name);
     this.host.setFile(name, text);
@@ -472,14 +500,17 @@ export class Shell {
       terminal: false,
       write: (t) => {
         if (cut) return;
-        if (text.length + t.length > MAX_FILE_CHARS) {
-          text += t.slice(0, MAX_FILE_CHARS - text.length);
+        if (text.length + t.length > room) {
+          text += t.slice(0, room - text.length);
           cut = true;
         } else text += t;
       },
       close: () => {
         this.host.setFile(name, text);
-        if (cut) this.out(`${dim(`[${name} was cut off at 4 MB]`)}\n`);
+        if (cut) {
+          const why = room < 4 * 1024 * 1024 ? 'files can hold 32 MB in all' : 'a file can hold 4 MB';
+          this.out(`${dim(`[${name} was cut off at ${(room / 1048576).toFixed(1)} MB: ${why}]`)}\n`);
+        }
       },
     };
   }
@@ -543,7 +574,7 @@ export class Shell {
           const n = a.replace(/^\.\//, '');
           if (n === SOURCE) status = this.fail(`rm: ${SOURCE} is the editor's code and can't be removed`);
           else if (this.programs.delete(n)) continue;
-          else if (n in this.host.files()) this.host.setFile(n, null);
+          else if (hasFile(this.host.files(), n)) this.host.setFile(n, null);
           else if (!force) status = this.fail(`rm: cannot remove '${a}': No such file or directory`);
         }
         return status;
@@ -566,7 +597,7 @@ export class Shell {
             continue;
           }
           const files = this.host.files();
-          if (!(name in files)) {
+          if (!hasFile(files, name)) {
             if (Object.keys(files).length >= MAX_FILES) {
               status = this.fail(`code: ${name}: too many files (at most ${MAX_FILES}); rm some first`);
               continue;
@@ -595,7 +626,7 @@ export class Shell {
     const program = this.findProgram(name);
     if (program) return this.exec(program, stdin, sink);
     const plain = name.replace(/^\.\//, '');
-    if (plain === SOURCE || plain in this.host.files()) return this.fail(`algoforce: ${name}: Permission denied`, 126);
+    if (plain === SOURCE || hasFile(this.host.files(), plain)) return this.fail(`algoforce: ${name}: Permission denied`, 126);
     if (name.startsWith('./')) return this.fail(`algoforce: ${name}: No such file or directory`, 127);
     const compiled = [...this.programs.keys()];
     const hint = compiled.length
@@ -641,7 +672,7 @@ export class Shell {
     if (res.reason === 'cancelled') return this.fail('^C', 130);
     if (res.log) this.out(res.log.endsWith('\n') ? res.log : `${res.log}\n`);
     if (!res.ok || !res.wasm) return res.reason ? this.fail(`${name}: ${res.reason}`) : 1;
-    if (plan.output in this.host.files()) this.host.setFile(plan.output, null);
+    if (hasFile(this.host.files(), plan.output)) this.host.setFile(plan.output, null);
     this.programs.set(plan.output, { wasm: res.wasm, ubsan: plan.ubsan, memoryMb });
     return 0;
   }

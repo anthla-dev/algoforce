@@ -1,6 +1,6 @@
 import { SOURCE, isCppFile } from './terminal/gpp';
 import { MAX_FILES } from './terminal/limits';
-import { isFileName } from './terminal/parse';
+import { hasFile, isFileName } from './terminal/parse';
 
 /** Which files have editor tabs, and which tab is showing. main.cpp always has the first tab. */
 export interface EditorTabs {
@@ -31,7 +31,7 @@ export function saveTabs(tabs: EditorTabs) {
 
 /** The tabs that still have a file behind them; a file removed in the terminal loses its tab. */
 export function visibleTabs(tabs: EditorTabs, files: Record<string, string>): EditorTabs {
-  const open = tabs.open.filter((n) => n in files);
+  const open = tabs.open.filter((n) => hasFile(files, n));
   return { open, active: open.includes(tabs.active) ? tabs.active : SOURCE };
 }
 
@@ -55,7 +55,7 @@ export const renameTab = (tabs: EditorTabs, from: string, to: string): EditorTab
 
 /** The next free name for a test input: in1, in2, … */
 export function nextInputName(files: Record<string, string>): string {
-  for (let k = 1; ; k++) if (!(`in${k}` in files)) return `in${k}`;
+  for (let k = 1; ; k++) if (!hasFile(files, `in${k}`)) return `in${k}`;
 }
 
 /** Why a file can't be given this name, or null if it can. */
@@ -64,7 +64,7 @@ export function nameProblem(name: string, files: Record<string, string>, current
   if (name === current) return null;
   if (name === SOURCE) return 'main.cpp is the solution';
   if (!isFileName(name)) return 'Use letters, digits, dots, dashes and underscores';
-  if (name in files) return `${name} already exists`;
+  if (hasFile(files, name)) return `${name} already exists`;
   if (current === undefined && Object.keys(files).length >= MAX_FILES) return `A problem can have at most ${MAX_FILES} files`;
   return null;
 }

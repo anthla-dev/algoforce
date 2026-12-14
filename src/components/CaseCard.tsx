@@ -1,3 +1,4 @@
+import { MAX_CASE_CHARS } from '../terminal/limits';
 import { forwardRef } from 'react';
 import type { CaseState, TestCase } from '../types';
 import { VERDICTS, formatMemory, formatTime, tone } from '../verdicts';
@@ -17,6 +18,17 @@ interface Props {
 function rowsFor(text: string | null) {
   const lines = (text ?? '').split('\n').length;
   return Math.min(10, Math.max(2, lines));
+}
+
+/** Shown once a field is big enough that its size matters, and says so when a paste was cut at the limit. */
+function SizeNote({ text }: { text: string }) {
+  if (text.length < 1024 * 1024) return null;
+  const mb = (text.length / 1048576).toFixed(1);
+  return (
+    <span className={`size-note${text.length >= MAX_CASE_CHARS ? ' full' : ''}`} role="status">
+      {text.length >= MAX_CASE_CHARS ? `${mb} MB, the most a case can hold; the rest of the paste was left out` : `${mb} MB`}
+    </span>
+  );
 }
 
 export const CaseCard = forwardRef<HTMLElement, Props>(function CaseCard(
@@ -61,8 +73,10 @@ export const CaseCard = forwardRef<HTMLElement, Props>(function CaseCard(
             spellCheck={false}
             rows={rowsFor(test.input)}
             value={test.input}
+            maxLength={MAX_CASE_CHARS}
             onChange={(e) => onChange({ input: e.target.value })}
           />
+          <SizeNote text={test.input} />
         </label>
         <label>
           <span>Expected output</span>
@@ -71,8 +85,10 @@ export const CaseCard = forwardRef<HTMLElement, Props>(function CaseCard(
             rows={rowsFor(test.expected)}
             value={test.expected ?? ''}
             placeholder="Leave empty to run without checking"
+            maxLength={MAX_CASE_CHARS}
             onChange={(e) => onChange({ expected: e.target.value })}
           />
+          <SizeNote text={test.expected ?? ''} />
         </label>
       </div>
 

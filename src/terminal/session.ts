@@ -19,6 +19,18 @@ export function getHost(): HTMLDivElement {
   return host;
 }
 
+function openWebLink(uri: string) {
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    return;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
+  if (!confirm(`Open ${url.href} in a new tab?\n\nA program printed this link, so check it's one you trust.`)) return;
+  window.open(url.href, '_blank', 'noopener,noreferrer');
+}
+
 // Copy and paste the way VS Code's terminal does on Windows and Linux. xterm.js would otherwise send Ctrl+V and Ctrl+C
 // to the program as control characters. Returning false lets the browser copy or paste, and xterm.js picks that up.
 function clipboardKeys(t: Terminal, e: KeyboardEvent): boolean {
@@ -57,6 +69,9 @@ export function start(bridge: Bridge, fontSize: number): Promise<void> {
       convertEol: true,
       scrollback: 5000,
       theme: TERMINAL_THEME,
+      // A program can print an OSC 8 hyperlink. xterm.js's default opens any address, javascript: included, in a
+      // window that shares this site's storage. Only open web links, in a window with no link back to this page.
+      linkHandler: { activate: (_e, uri) => openWebLink(uri), allowNonHttpProtocols: false },
     });
     fitAddon = new FitAddon();
     t.loadAddon(fitAddon);

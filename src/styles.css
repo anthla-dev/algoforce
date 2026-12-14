@@ -134,7 +134,6 @@ input.name {
   width: 260px;
   min-width: 80px;
   height: 24px;
-  margin-left: 4px;
   border-color: transparent;
   background: transparent;
   font-weight: 600;
@@ -142,7 +141,7 @@ input.name {
 }
 input.name::placeholder { color: var(--fg-muted); }
 input.name:hover { border-color: var(--input-border); }
-select.std { height: 24px; font-size: 12px; padding: 0 4px; cursor: pointer; }
+select.std { height: 24px; margin-left: 4px; font-size: 12px; padding: 0 4px; cursor: pointer; }
 .save-warning {
   display: inline-flex;
   align-items: center;
@@ -563,6 +562,8 @@ button.status-item:hover { background: var(--hover); color: var(--fg); }
 
 /* Test cases view */
 .view-cases { display: flex; flex-direction: column; overflow: hidden; container-type: inline-size; }
+.cases-toolbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px 4px; }
+.toolbar-hint { color: var(--fg-muted); font-size: 12px; }
 .strip-wrap { flex: none; padding: 4px 12px 0; }
 .strip {
   border: 1px solid var(--border);
@@ -603,6 +604,8 @@ button.status-item:hover { background: var(--hover); color: var(--fg); }
 .io { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @container (max-width: 400px) { .io { grid-template-columns: 1fr; } }
 .io label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg-muted); }
+.size-note { font-size: 12px; color: var(--fg-muted); }
+.size-note.full { color: var(--warning); }
 textarea { resize: vertical; padding: 4px 8px; font-size: 13px; line-height: 1.4; min-height: 44px; background: var(--editor); }
 
 .result { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }

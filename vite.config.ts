@@ -15,13 +15,24 @@ const useNpmDomPurify = {
 
 const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 
+// The same security headers public/_headers gives the live site. The dev server leaves out the content security policy,
+// because Vite's hot reloading adds inline scripts.
+const security = Object.fromEntries(
+  readFileSync('public/_headers', 'utf8')
+    .split('\n/clang/*')[0]
+    .split('\n')
+    .map((line) => /^\s+([\w-]+):\s*(.+)$/.exec(line))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => [m[1], m[2]]),
+);
+
 export default defineConfig({
   plugins: [{ ...useNpmDomPurify, enforce: 'pre' }, react()],
   optimizeDeps: { rolldownOptions: { plugins: [useNpmDomPurify] } },
   define: { __CLANG_VERSION__: JSON.stringify(clangVersion) },
   worker: { format: 'es' },
   server: { port: 5173, headers: isolation },
-  preview: { headers: isolation },
+  preview: { headers: security },
   build: { chunkSizeWarningLimit: 8000 },
   test: { environment: 'node', include: ['src/**/*.test.ts'] },
 });

@@ -1,6 +1,6 @@
 import { newCaseId } from './api';
 import { LIMITS, clamp } from './judge/limits';
-import { MAX_FILES, MAX_FILE_CHARS } from './terminal/limits';
+import { MAX_CASE_CHARS, MAX_FILES, MAX_FILE_CHARS, MAX_TOTAL_FILE_CHARS } from './terminal/limits';
 import { isFileName } from './terminal/parse';
 import type { Checker, Problem, Standard, TestCase } from './types';
 
@@ -132,19 +132,22 @@ export function restoreProblem(saved: unknown, fresh: Problem): Problem | null {
   for (const t of Array.isArray(p.tests) ? p.tests : []) {
     if (tests.length >= LIMITS.maxCases) break;
     if (!isRecord(t) || typeof t.input !== 'string') continue;
-    const id = typeof t.id === 'string' && t.id && !ids.has(t.id) ? t.id : newCaseId();
+    const id = typeof t.id === 'string' && /^[\w-]{1,64}$/.test(t.id) && t.id !== '__proto__' && !ids.has(t.id) ? t.id : newCaseId();
     ids.add(id);
-    tests.push({ id, input: t.input, expected: typeof t.expected === 'string' ? t.expected : null });
+    tests.push({ id, input: t.input.slice(0, MAX_CASE_CHARS), expected: typeof t.expected === 'string' ? t.expected.slice(0, MAX_CASE_CHARS) : null });
   }
   const files: Record<string, string> = {};
   if (isRecord(p.files)) {
+    let total = 0;
     for (const [name, text] of Object.entries(p.files)) {
       if (Object.keys(files).length >= MAX_FILES) break;
-      if (isFileName(name) && typeof text === 'string') files[name] = text.slice(0, MAX_FILE_CHARS);
+      if (!isFileName(name) || typeof text !== 'string') continue;
+      files[name] = text.slice(0, Math.min(MAX_FILE_CHARS, MAX_TOTAL_FILE_CHARS - total));
+      total += files[name].length;
     }
   }
   return {
-    name: typeof p.name === 'string' ? p.name : fresh.name,
+    name: typeof p.name === 'string' ? p.name.slice(0, 500) : fresh.name,
     time_limit_ms: numberIn(p.time_limit_ms, LIMITS.minTimeMs, LIMITS.maxTimeMs, fresh.time_limit_ms),
     memory_limit_mb: numberIn(p.memory_limit_mb, LIMITS.minMemoryMb, LIMITS.maxMemoryMb, fresh.memory_limit_mb),
     checker: typeof p.checker === 'string' && Object.hasOwn(CHECKERS, p.checker) ? (p.checker as Checker) : fresh.checker,

@@ -16,7 +16,8 @@ import {
   closeTab, isCpp, loadTabs, nameProblem, nextInputName, openTab, renameTab, saveTabs, visibleTabs, type EditorTabs,
 } from './tabs';
 import { SOURCE } from './terminal/gpp';
-import { MAX_FILE_CHARS, MAX_FILES } from './terminal/limits';
+import { MAX_FILES, fileRoom } from './terminal/limits';
+import { fileText, hasFile } from './terminal/parse';
 import { defaultPrefs, defaultTemplate, isDefaultPrefs, loadPrefs, savePrefs, startPosition, startingCode, type EditorPrefs } from './prefs';
 import { createSaver, restoreProblem, savedAt, type SaveStatus, type Workspace } from './storage';
 import { CPP } from './theme';
@@ -31,7 +32,7 @@ const startReveal = (source: string): Reveal | null => {
 };
 
 function fileName(name: string) {
-  const base = name.trim().replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+  const base = name.trim().replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 100);
   return `${base || 'solution'}.cpp`;
 }
 
@@ -231,7 +232,10 @@ export default function App({ workspace }: { workspace: Workspace }) {
   const setFile = useCallback((name: string, text: string | null) => {
     const files = { ...problemRef.current.files };
     if (text === null) delete files[name];
-    else files[name] = text.length > MAX_FILE_CHARS ? text.slice(0, MAX_FILE_CHARS) : text;
+    else {
+      const room = fileRoom(files, name);
+      files[name] = text.length > room ? text.slice(0, room) : text;
+    }
     update({ files });
   }, [update]);
 
@@ -251,13 +255,13 @@ export default function App({ workspace }: { workspace: Workspace }) {
 
   const renameFile = useCallback((from: string, to: string) => {
     const files = problemRef.current.files;
-    if (!(from in files) || nameProblem(to, files, from)) return;
+    if (!hasFile(files, from) || nameProblem(to, files, from)) return;
     update({ files: Object.fromEntries(Object.entries(files).map(([n, text]) => [n === from ? to : n, text])) });
     setTabs((t) => renameTab(t, from, to));
   }, [update]);
 
   const deleteFile = useCallback((name: string) => {
-    const text = problemRef.current.files[name];
+    const text = fileText(problemRef.current.files, name);
     if (text === undefined) return;
     if (text.trim() && !confirm(`Delete ${name}? It can't be brought back.`)) return;
     setFile(name, null);
@@ -414,6 +418,16 @@ export default function App({ workspace }: { workspace: Workspace }) {
     if (view === 'terminal') return <TerminalView visible={visible} fontSize={prefs.fontSize} bridge={bridge} />;
     return (
       <>
+        <div className="cases-toolbar">
+          {busy ? (
+            <button type="button" className="run stop" onClick={stop}><Icon name="debug-stop" />Stop</button>
+          ) : (
+            <button type="button" className="run" onClick={() => run('all')} title={`${modKey}+Enter`}>
+              <Icon name="play" />Run all cases
+            </button>
+          )}
+          <span className="toolbar-hint">{modKey}+Enter</span>
+        </div>
         <VerdictStrip
           tests={problem.tests}
           cases={cases}
@@ -495,13 +509,6 @@ export default function App({ workspace }: { workspace: Workspace }) {
           <button type="button" className="tb-button" onClick={newProblem} title="Start a new problem">
             <Icon name="new-file" />New problem
           </button>
-          <input
-            className="name"
-            aria-label="Problem name"
-            placeholder="Untitled problem"
-            value={problem.name}
-            onChange={(e) => update({ name: e.target.value })}
-          />
           <select
             className="std"
             aria-label="C++ standard"
@@ -511,6 +518,13 @@ export default function App({ workspace }: { workspace: Workspace }) {
           >
             {STANDARDS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
+          <input
+            className="name"
+            aria-label="Problem name"
+            placeholder="Untitled problem"
+            value={problem.name}
+            onChange={(e) => update({ name: e.target.value })}
+          />
           {saveStatus !== 'saved' && (
             <span className="save-warning" role="status" title={NOT_SAVED[saveStatus].detail}>
               <Icon name="warning" />{NOT_SAVED[saveStatus].label}
@@ -525,13 +539,6 @@ export default function App({ workspace }: { workspace: Workspace }) {
           <button type="button" className="tb-button" onClick={() => setSettingsOpen(true)}>
             <Icon name="gear" />Settings
           </button>
-          {busy ? (
-            <button type="button" className="run stop" onClick={stop}><Icon name="debug-stop" />Stop</button>
-          ) : (
-            <button type="button" className="run" onClick={() => run('all')} title={`${modKey}+Enter`}>
-              <Icon name="play" />Run all cases
-            </button>
-          )}
         </div>
       </header>
 
@@ -557,7 +564,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
           <CodeEditor
             path={activeFile}
             language={isCpp(activeFile) ? CPP : 'plaintext'}
-            value={activeFile === SOURCE ? problem.source : problem.files[activeFile] ?? ''}
+            value={activeFile === SOURCE ? problem.source : fileText(problem.files, activeFile) ?? ''}
             markers={activeFile === SOURCE ? markers : NO_MARKERS}
             onChange={(text) => (activeFile === SOURCE ? update({ source: text }) : setFile(activeFile, text))}
             onRun={(mode) => run(mode)}

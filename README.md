@@ -10,12 +10,12 @@ Live site: https://algoforce.pages.dev
 
 | Action | Keys |
 | --- | --- |
-| Run every case | Ctrl/⌘ + Enter |
+| Run every case (or **Run all cases** in Test cases) | Ctrl/⌘ + Enter |
 | Rerun only the cases that didn't pass | Ctrl/⌘ + Shift + Enter |
 | Download the code as a `.cpp` file | Ctrl/⌘ + S |
 | Open the terminal, or fold away the area it's in | Ctrl + ` |
 
-- **C++23 or C++20:** pick the standard from the menu next to the problem name. New problems start with C++23, and the choice is saved with the problem.
+- **C++23 or C++20:** pick the standard from the menu just before the problem name, at the top left. New problems start with C++23, and the choice is saved with the problem.
 - **Leave Expected output empty** to just run a case. It shows as "Ran without a check", and **Use as expected output** copies the program's output into the case. The button is turned off when the output was longer than 64 KB, because only the first 64 KB is kept.
 - **Settings** (top right) holds three kinds of options. Each group has **Reset to defaults**, which is greyed out when nothing in it has changed.
   - For the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact). These are saved with the problem. Resetting them leaves the code, the cases and the name alone.
@@ -32,9 +32,10 @@ Live site: https://algoforce.pages.dev
   - Double-click a tab (or press F2) to rename its file. The **×** closes a tab but keeps the file; middle-click closes too.
   - The **Explorer** (the file icon at the far left) lists `main.cpp` and every file, including ones the terminal wrote, such as `out1`. Click one to open it, or hover to rename or delete it.
   - A file ending in `.cpp` is highlighted as C++ and can be compiled in the terminal, so a brute force in `brute.cpp` works: `g++ brute.cpp -o brute`.
-  - Files are saved with the problem, up to 50 of them and 4 MB each, and **New problem** clears them. The open tabs are remembered in this browser.
+  - Files are saved with the problem, up to 50 of them, 4 MB each and 32 MB in all, and **New problem** clears them. A test case's input and expected output can each hold 8 MB. The open tabs are remembered in this browser.
 - **Views and layout.** Besides the editor there are four views, each a tab:
-  - **Explorer** lists the files, as above. It starts folded on the far left.  - **Test cases** holds the verdict and the cases. Pressing **Run** shows it, as VS Code shows test results when a run starts.
+  - **Explorer** lists the files, as above. It starts folded on the far left.
+  - **Test cases** has the **Run all cases** button at the top, then the verdict and the cases. Starting a run shows it, as VS Code shows test results when a run starts.
   - **Output** shows what the compiler said during the last **Run**. Click a message to jump to its line. A count on the tab shows how many warnings or errors there are. If the code doesn't compile, Output is shown by itself.
   - **Terminal** is for compiling with your own warning flags and testing on your own input, apart from the cases.
   - **Moving views.** Drag a tab onto another tab to put it there, or within its own row to reorder. Drag it near the left, right or bottom edge of the editor to open it in that side bar or panel. You can also right-click a tab and choose where to move it. The terminal keeps everything on it when it moves.
@@ -55,6 +56,10 @@ Live site: https://algoforce.pages.dev
   - Ctrl+V pastes and Ctrl+C copies what you've selected, as in VS Code's terminal; with nothing selected, Ctrl+C stops the program. Ctrl+Shift+V and Ctrl+Shift+C work too, and right-click pastes as before.
   - Like `g++`, a compile that has nothing to report prints nothing: the next `$` means the program is ready.
   - Input files are saved with the problem and cleared by **New problem**. Compiled programs last until you reload. Up and Down go through earlier commands, which are remembered between visits, and Tab completes names.
+
+## Security
+
+Everything runs in your browser, and nothing is sent anywhere. [SECURITY.md](SECURITY.md) covers how programs are sandboxed, the security headers, the size limits, and the December 2026 audit with what it fixed.
 
 ## Deploying to Cloudflare Pages
 

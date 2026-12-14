@@ -3,6 +3,8 @@ export interface Scope {
   name: string;
 }
 
+const HEADER_CHARS = 300;
+
 const NOT_FUNCTIONS = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'sizeof', 'decltype', 'alignof', 'noexcept', 'requires']);
 
 function scopeFor(header: string): Scope | null {
@@ -52,7 +54,9 @@ export function enclosingScopes(source: string, offset: number): Scope[] {
       continue;
     }
     if (c === '{') {
-      stack.push(scopeFor(header));
+      // Only the end of the text before a brace can name it. Looking at all of it let a long run of calls or
+      // keywords make the matching take seconds, on every cursor move.
+      stack.push(scopeFor(header.slice(-HEADER_CHARS)));
       header = '';
     } else if (c === '}') {
       stack.pop();

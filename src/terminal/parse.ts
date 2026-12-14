@@ -99,4 +99,10 @@ export function parse(line: string): Step[] | { error: string } {
   return steps;
 }
 
-export const isFileName = (name: string) => /^[\w.+-]{1,64}$/.test(name) && name !== '.' && name !== '..';
+// __proto__ is refused because assigning it on a plain object changes the object's prototype instead of adding a file.
+export const isFileName = (name: string) => /^[\w.+-]{1,64}$/.test(name) && name !== '.' && name !== '..' && name !== '__proto__';
+
+/** Looks a file up by name. Plain `name in files` would also find inherited names such as toString and constructor. */
+export const hasFile = (files: Record<string, string>, name: string) => Object.hasOwn(files, name);
+export const fileText = (files: Record<string, string>, name: string): string | undefined =>
+  Object.hasOwn(files, name) && typeof files[name] === 'string' ? files[name] : undefined;
