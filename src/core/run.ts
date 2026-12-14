@@ -136,3 +136,9 @@ export function runningCase(state: RunState): { number: number; total: number } 
   const finished = state.caseIds.filter((id) => state.cases[id]?.status === 'done').length;
   return { number: Math.min(finished + 1, state.caseIds.length), total: state.caseIds.length };
 }
+
+export function compileFailure(compile: CompileResult | null): string | null {
+  if (!compile || compile.ok) return null;
+  const firstError = compile.diagnostics.find((d) => d.severity === 'error');
+  return firstError ? `Line ${firstError.line}: ${firstError.message}` : compile.reason;
+}

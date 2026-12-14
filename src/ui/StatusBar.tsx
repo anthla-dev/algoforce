@@ -1,29 +1,22 @@
-import { useCursor } from '../cursor';
 import { countDiagnostics } from '../core/diagnostics';
-import type { CaseState, CompileResult, RunPhase, RunSummary } from '../core/run';
+import { runningCase, type RunState } from '../core/run';
 import { VERDICT_LABELS } from '../core/verdicts';
+import type { Workspace } from '../services/workspace';
+import { useStore } from './hooks/useStore';
 import { Icon, type IconName } from './Icon';
 
 interface Props {
-  compile: CompileResult | null;
-  phase: RunPhase;
-  summary: RunSummary | null;
-  runError: string | null;
-  runIds: string[];
-  cases: Record<string, CaseState>;
-  caseNumber: (id: string | null) => number;
+  workspace: Workspace;
   language: string;
-  tabSize: number;
-  onShowOutput: () => void;
-  onShowCases: () => void;
 }
 
-function testStatus({ phase, summary, runError, runIds, cases, caseNumber }: Props): { icon: IconName; text: string; tone?: string } {
-  if (runError) return { icon: 'error', text: 'Run failed', tone: 'error' };
+function testStatus(run: RunState, caseNumber: (id: string | null) => number): { icon: IconName; text: string; tone?: string } {
+  const { phase, summary, error } = run;
+  if (error) return { icon: 'error', text: 'Run failed', tone: 'error' };
   if (phase === 'compiling') return { icon: 'loading', text: 'Compiling' };
   if (phase === 'running') {
-    const finished = runIds.filter((id) => cases[id]?.status === 'done').length;
-    return { icon: 'loading', text: `Running case ${Math.min(finished + 1, runIds.length)} of ${runIds.length}` };
+    const { number, total } = runningCase(run);
+    return { icon: 'loading', text: `Running case ${number} of ${total}` };
   }
   if (!summary) return { icon: 'beaker', text: 'Not run yet' };
   const counts = `${summary.passed}/${summary.total}`;
@@ -36,8 +29,9 @@ function testStatus({ phase, summary, runError, runIds, cases, caseNumber }: Pro
   }
 }
 
-function Position({ tabSize, language }: { tabSize: number; language: string }) {
-  const { line, column, selected } = useCursor();
+function Position({ workspace, language }: Props) {
+  const { line, column, selected } = useStore(workspace.cursor);
+  const tabSize = useStore(workspace.prefs, (p) => p.tabSize);
   return (
     <>
       <span className="status-item">Ln {line}, Col {column}{selected > 0 && ` (${selected} selected)`}</span>
@@ -49,22 +43,23 @@ function Position({ tabSize, language }: { tabSize: number; language: string }) 
   );
 }
 
-export function StatusBar(props: Props) {
-  const { compile, onShowOutput, onShowCases } = props;
-  const { errors, warnings } = countDiagnostics(compile?.diagnostics ?? []);
-  const test = testStatus(props);
+export function StatusBar({ workspace, language }: Props) {
+  const run = useStore(workspace.run);
+  const tests = useStore(workspace.problem, (p) => p.tests);
+  const { errors, warnings } = countDiagnostics(run.compile?.diagnostics ?? []);
+  const test = testStatus(run, (id) => tests.findIndex((t) => t.id === id) + 1);
   return (
     <footer className="status-bar">
       <div className="status-side">
-        <button type="button" className="status-item" onClick={onShowOutput} title="Show the compiler output" aria-label={`${errors} errors, ${warnings} warnings. Show the compiler output`}>
+        <button type="button" className="status-item" onClick={() => workspace.showView('output')} title="Show the compiler output" aria-label={`${errors} errors, ${warnings} warnings. Show the compiler output`}>
           <Icon name="error" /> {errors} <Icon name="warning" /> {warnings}
         </button>
-        <button type="button" className={`status-item${test.tone ? ` status-${test.tone}` : ''}`} onClick={onShowCases} title="Show the test cases">
+        <button type="button" className={`status-item${test.tone ? ` status-${test.tone}` : ''}`} onClick={() => workspace.showView('cases')} title="Show the test cases">
           <Icon name={test.icon} className={test.icon === 'loading' ? 'spin' : ''} /> {test.text}
         </button>
       </div>
       <div className="status-side">
-        <Position tabSize={props.tabSize} language={props.language} />
+        <Position workspace={workspace} language={language} />
       </div>
     </footer>
   );

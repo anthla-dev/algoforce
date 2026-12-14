@@ -1,3 +1,5 @@
+import { isCpp } from '../core/files';
+
 const GLYPHS = {
   add: 0xea60,
   beaker: 0xea79,
@@ -21,7 +23,6 @@ const GLYPHS = {
   output: 0xeb9d,
   pass: 0xeba4,
   play: 0xeb2c,
-  'run-all': 0xeb9e,
   'symbol-method': 0xea8c,
   terminal: 0xea85,
   trash: 0xea81,
@@ -38,7 +39,7 @@ export function Icon({ name, className = '' }: { name: IconName; className?: str
   );
 }
 
-export function CppIcon() {
+function CppIcon() {
   return (
     <svg className="file-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
       <path d="M10.36 5.09A3.25 3.25 0 1 0 10.36 10.41" fill="none" stroke="#519ABA" strokeWidth="3" />
@@ -46,3 +47,5 @@ export function CppIcon() {
     </svg>
   );
 }
+
+export const FileIcon = ({ name }: { name: string }) => (isCpp(name) ? <CppIcon /> : <Icon name="file" className="file-glyph" />);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { SOURCE, fileText, isCpp, type Files } from '../core/files';
-import { CppIcon, Icon } from './Icon';
+import { SOURCE, fileText, type Files } from '../core/files';
+import { FileIcon, Icon } from './Icon';
 import { RenameInput } from './RenameInput';
 
 interface Props {
@@ -13,8 +13,6 @@ interface Props {
 }
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
-
-export const FileIcon = ({ name }: { name: string }) => (isCpp(name) ? <CppIcon /> : <Icon name="file" className="file-glyph" />);
 
 export function FilesView({ files, active, onOpen, onRename, onDelete, check }: Props) {
   const [renaming, setRenaming] = useState<string | null>(null);

@@ -1,18 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
+import type { Workspace } from '../../services/workspace';
 import * as session from './terminal-session';
 
 interface Props {
+  workspace: Workspace;
   visible: boolean;
   fontSize: number;
-  bridge: session.Bridge;
 }
 
-export function TerminalView({ visible, fontSize, bridge }: Props) {
+export function TerminalView({ workspace, visible, fontSize }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  const bridgeRef = useRef(bridge);
-  bridgeRef.current = bridge;
-  const fontRef = useRef(fontSize);
-  fontRef.current = fontSize;
+  const start = useEffectEvent(() => {
+    void session.start(workspace).then(() => requestAnimationFrame(() => session.fit()));
+  });
 
   useEffect(() => {
     const el = ref.current!;
@@ -27,8 +27,7 @@ export function TerminalView({ visible, fontSize, bridge }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!visible) return;
-    void session.start(bridgeRef.current, fontRef.current).then(() => requestAnimationFrame(() => session.fit()));
+    if (visible) start();
   }, [visible]);
 
   useEffect(() => session.setFontSize(fontSize), [fontSize]);

@@ -4,36 +4,33 @@ import type * as Monaco from 'monaco-editor';
 import { editor as monacoEditor } from 'monaco-editor';
 import type { Diagnostic } from '../../core/diagnostics';
 import type { EditorPrefs } from '../../core/prefs';
-import { MONO_FONT, lineHeightFor } from '../../services/platform';
-import { CPP, EDITOR_THEME } from './editor-theme';
-import { setCursor } from '../../cursor';
 import { enclosingScopes } from '../../core/symbols';
+import type { CursorState, Reveal } from '../../services/workspace';
+import { useLatest } from '../hooks/useLatest';
+import { CPP, EDITOR_THEME } from './editor-theme';
+import { applyIndent, editorOptions, type CodeEditorInstance } from './monaco';
 
 interface Props {
   path: string;
   files: readonly string[];
-  problem: number;
+  generation: number;
   language: string;
   value: string;
-  markers: Diagnostic[];
-  onChange: (value: string) => void;
-  onRun: (mode: 'all' | 'failing') => void;
-  onDownload: () => void;
-  revealLine: Reveal | null;
+  markers: readonly Diagnostic[];
   prefs: EditorPrefs;
-  trackCursor?: boolean;
-  focusRequest?: number;
+  reveal: Reveal | null;
+  focusRequest: number;
+  onChange: (value: string) => void;
+  onRun: (scope: 'all' | 'failing') => void;
+  onDownload: () => void;
+  onCursor: (cursor: CursorState) => void;
 }
 
-export interface Reveal {
-  line: number;
-  column?: number;
-  nonce: number;
-}
+const SIZE_WAIT_MS = 1000;
 
 const nothingFocused = () => !document.activeElement || document.activeElement === document.body;
 
-function reveal(editor: Monaco.editor.IStandaloneCodeEditor, at: Reveal, focus = true) {
+function revealAt(editor: CodeEditorInstance, at: Reveal, focus = true) {
   const model = editor.getModel();
   if (!model) return;
   const lineNumber = Math.min(Math.max(1, at.line), model.getLineCount());
@@ -43,10 +40,8 @@ function reveal(editor: Monaco.editor.IStandaloneCodeEditor, at: Reveal, focus =
   if (focus) editor.focus();
 }
 
-const MonacoEditorOption = monacoEditor.EditorOption;
-
-function whenSized(editor: Monaco.editor.IStandaloneCodeEditor, fn: () => void) {
-  const roomy = (height: number) => height >= 3 * editor.getOption(MonacoEditorOption.lineHeight);
+function whenSized(editor: CodeEditorInstance, fn: () => void) {
+  const roomy = (height: number) => height >= 3 * editor.getOption(monacoEditor.EditorOption.lineHeight);
   if (roomy(editor.getLayoutInfo().height)) return fn();
   let done = false;
   const run = () => {
@@ -57,75 +52,40 @@ function whenSized(editor: Monaco.editor.IStandaloneCodeEditor, fn: () => void) 
     fn();
   };
   const sub = editor.onDidLayoutChange((info) => roomy(info.height) && run());
-  const timer = setTimeout(run, 1000);
+  const timer = setTimeout(run, SIZE_WAIT_MS);
 }
 
-export function editorOptions(prefs: EditorPrefs, inDialog: boolean): Monaco.editor.IStandaloneEditorConstructionOptions {
-  const suggest = prefs.autocomplete;
-  const closing = prefs.autoClose ? 'languageDefined' : 'never';
-  return {
-    fontFamily: MONO_FONT,
-    fontSize: prefs.fontSize,
-    lineHeight: lineHeightFor(prefs.fontSize),
-    fontWeight: 'normal',
-    letterSpacing: 0,
-    fontLigatures: false,
-    tabSize: prefs.tabSize,
-    insertSpaces: true,
-    detectIndentation: false,
-    glyphMargin: !inDialog,
-    folding: true,
-    showFoldingControls: 'mouseover',
-    lineNumbersMinChars: 3,
-    overviewRulerLanes: 3,
-    lineDecorationsWidth: 10,
-    minimap: { enabled: !inDialog },
-    stickyScroll: { enabled: !inDialog },
-    scrollBeyondLastLine: !inDialog,
-    automaticLayout: true,
-    padding: { top: 0, bottom: 0 },
-    renderLineHighlight: 'line',
-    renderWhitespace: 'selection',
-    bracketPairColorization: { enabled: true },
-    guides: { indentation: true, bracketPairs: false },
-    cursorBlinking: 'blink',
-    cursorStyle: 'line',
-    scrollbar: { useShadows: false, verticalScrollbarSize: 14, horizontalScrollbarSize: 10 },
-    overviewRulerBorder: true,
-    smoothScrolling: false,
-    fixedOverflowWidgets: !inDialog,
-    quickSuggestions: suggest ? { other: 'on', comments: 'off', strings: 'off' } : false,
-    suggestOnTriggerCharacters: suggest,
-    wordBasedSuggestions: suggest ? 'matchingDocuments' : 'off',
-    snippetSuggestions: suggest ? 'inline' : 'none',
-    parameterHints: { enabled: suggest },
-    inlineSuggest: { enabled: suggest },
-    autoClosingBrackets: closing,
-    autoClosingQuotes: closing,
-  };
-}
-
-export const applyIndent = (editor: Monaco.editor.IStandaloneCodeEditor | null, tabSize: number) =>
-  editor?.getModel()?.updateOptions({ tabSize, indentSize: tabSize, insertSpaces: true });
-
-function showValue(editor: Monaco.editor.IStandaloneCodeEditor, value: string) {
+function showValue(editor: CodeEditorInstance, value: string) {
   const model = editor.getModel();
   if (!model || model.getValue() === value) return;
   editor.executeEdits('', [{ range: model.getFullModelRange(), text: value, forceMoveMarkers: true }]);
   editor.pushUndoStop();
 }
 
-export function CodeEditor({ path, files, problem, language, value, markers, onChange, onRun, onDownload, revealLine, prefs, trackCursor = false, focusRequest = 0 }: Props) {
-  const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
+function trackCursor(editor: CodeEditorInstance, report: (cursor: CursorState) => void) {
+  let frame = 0;
+  const update = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      const model = editor.getModel();
+      const pos = editor.getPosition();
+      if (!model || !pos) return;
+      const selected = editor.getSelections()?.reduce((n, sel) => n + model.getValueLengthInRange(sel), 0) ?? 0;
+      const scopes = model.getLanguageId() === CPP ? enclosingScopes(model.getValue(), model.getOffsetAt(pos)) : [];
+      report({ line: pos.lineNumber, column: pos.column, selected, scopes });
+    });
+  };
+  editor.onDidChangeCursorSelection(update);
+  editor.onDidChangeModelContent(update);
+  editor.onDidChangeModel(update);
+  update();
+}
+
+export function CodeEditor(props: Props) {
+  const { path, files, generation, language, value, markers, prefs, reveal, focusRequest, onChange } = props;
+  const editorRef = useRef<CodeEditorInstance | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
-  const handlers = useRef({ onRun, onDownload });
-  handlers.current = { onRun, onDownload };
-  const prefsRef = useRef(prefs);
-  prefsRef.current = prefs;
-  const revealRef = useRef(revealLine);
-  revealRef.current = revealLine;
-  const valueRef = useRef(value);
-  valueRef.current = value;
+  const latest = useLatest(props);
   const shown = useRef(new Set<string>());
 
   const onMount: OnMount = (editor, monaco) => {
@@ -133,31 +93,15 @@ export function CodeEditor({ path, files, problem, language, value, markers, onC
     monacoRef.current = monaco;
     const { KeyMod, KeyCode } = monaco;
     editor.createContextKey('algoforceMainEditor', true);
-    editor.addCommand(KeyMod.CtrlCmd | KeyCode.Enter, () => handlers.current.onRun('all'), 'algoforceMainEditor');
-    editor.addCommand(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter, () => handlers.current.onRun('failing'), 'algoforceMainEditor');
-    editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => handlers.current.onDownload(), 'algoforceMainEditor');
-    applyIndent(editor, prefsRef.current.tabSize);
-    showValue(editor, valueRef.current);
-    if (trackCursor) {
-      let frame = 0;
-      const report = () => {
-        cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(() => {
-          const model = editor.getModel();
-          const pos = editor.getPosition();
-          if (!model || !pos) return;
-          const selected = editor.getSelections()?.reduce((n, sel) => n + model.getValueLengthInRange(sel), 0) ?? 0;
-          const code = model.getLanguageId() === CPP;
-          setCursor({ line: pos.lineNumber, column: pos.column, selected, scopes: code ? enclosingScopes(model.getValue(), model.getOffsetAt(pos)) : [] });
-        });
-      };
-      editor.onDidChangeCursorSelection(report);
-      editor.onDidChangeModelContent(report);
-      editor.onDidChangeModel(report);
-      report();
-    }
+    editor.addCommand(KeyMod.CtrlCmd | KeyCode.Enter, () => latest.current.onRun('all'), 'algoforceMainEditor');
+    editor.addCommand(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter, () => latest.current.onRun('failing'), 'algoforceMainEditor');
+    editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => latest.current.onDownload(), 'algoforceMainEditor');
+    applyIndent(editor, latest.current.prefs.tabSize);
+    showValue(editor, latest.current.value);
+    trackCursor(editor, (cursor) => latest.current.onCursor(cursor));
     whenSized(editor, () => {
-      if (revealRef.current) reveal(editor, revealRef.current, nothingFocused());
+      const at = latest.current.reveal;
+      if (at) revealAt(editor, at, nothingFocused());
       else if (nothingFocused()) editor.focus();
     });
   };
@@ -167,8 +111,8 @@ export function CodeEditor({ path, files, problem, language, value, markers, onC
   }, [prefs.tabSize, path]);
 
   useEffect(() => {
-    if (editorRef.current) showValue(editorRef.current, valueRef.current);
-  }, [path]);
+    if (editorRef.current) showValue(editorRef.current, latest.current.value);
+  }, [path, latest]);
 
   useEffect(() => {
     const monaco = monacoRef.current;
@@ -182,13 +126,12 @@ export function CodeEditor({ path, files, problem, language, value, markers, onC
   }, [files, path]);
 
   useEffect(() => {
-    if (problem) editorRef.current?.getModel()?.setValue(valueRef.current);
-  }, [problem]);
+    if (generation) editorRef.current?.getModel()?.setValue(latest.current.value);
+  }, [generation, latest]);
 
   useEffect(() => {
-    const editor = editorRef.current;
     const monaco = monacoRef.current;
-    const model = editor?.getModel();
+    const model = editorRef.current?.getModel();
     if (!monaco || !model) return;
     monaco.editor.setModelMarkers(
       model,
@@ -206,8 +149,8 @@ export function CodeEditor({ path, files, problem, language, value, markers, onC
 
   useEffect(() => {
     const editor = editorRef.current;
-    if (editor && revealLine) whenSized(editor, () => reveal(editor, revealLine));
-  }, [revealLine]);
+    if (editor && reveal) whenSized(editor, () => revealAt(editor, reveal));
+  }, [reveal]);
 
   useEffect(() => {
     if (focusRequest) requestAnimationFrame(() => document.activeElement?.closest('.rename') || editorRef.current?.focus());

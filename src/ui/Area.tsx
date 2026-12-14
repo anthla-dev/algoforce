@@ -2,7 +2,7 @@ import type { DragEvent, MouseEvent, ReactNode } from 'react';
 import { AREA_TITLES, VIEW_TITLES, type Area as AreaState, type AreaId, type ViewId } from '../core/layout';
 import { Icon, type IconName } from './Icon';
 
-export const VIEW_ICONS: Record<ViewId, IconName> = { files: 'files', cases: 'beaker', output: 'output', terminal: 'terminal' };
+const VIEW_ICONS: Record<ViewId, IconName> = { files: 'files', cases: 'beaker', output: 'output', terminal: 'terminal' };
 
 export type DropHint = { area: AreaId; index: number; body?: boolean } | { edge: AreaId } | null;
 

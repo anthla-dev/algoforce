@@ -2,9 +2,8 @@ import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import { TERMINAL_THEME } from '../../palette';
 import { MONO_FONT } from '../../services/platform';
-import { Shell, type ShellHost } from '../../services/shell';
-
-export type Bridge = Omit<ShellHost, 'write' | 'cols' | 'clearScreen'>;
+import { Shell } from '../../services/shell';
+import type { Workspace } from '../../services/workspace';
 
 let host: HTMLDivElement | null = null;
 let term: Terminal | null = null;
@@ -48,7 +47,7 @@ function clipboardKeys(t: Terminal, e: KeyboardEvent): boolean {
   return true;
 }
 
-export function start(bridge: Bridge, fontSize: number): Promise<void> {
+export function start(workspace: Workspace): Promise<void> {
   starting ??= (async () => {
     const [{ Terminal }, { FitAddon }] = await Promise.all([
       import('@xterm/xterm'),
@@ -57,7 +56,7 @@ export function start(bridge: Bridge, fontSize: number): Promise<void> {
     ]);
     const t = new Terminal({
       fontFamily: MONO_FONT,
-      fontSize,
+      fontSize: workspace.prefs.get().fontSize,
       lineHeight: 1,
       cursorBlink: false,
       cursorStyle: 'block',
@@ -74,14 +73,16 @@ export function start(bridge: Bridge, fontSize: number): Promise<void> {
     t.open(getHost());
     term = t;
     fit();
-    shell = new Shell({
-      ...bridge,
+    const s = new Shell({
+      ...workspace.terminal,
       write: (text) => t.write(text),
       cols: () => t.cols,
       clearScreen: () => t.write('\x1b[2J\x1b[3J\x1b[H'),
     });
-    t.onData((data) => shell!.receive(data));
-    shell.start();
+    shell = s;
+    workspace.generation.subscribe(() => s.newProblem());
+    t.onData((data) => s.receive(data));
+    s.start();
   })();
   return starting;
 }
@@ -106,4 +107,9 @@ export const clear = () => {
   term?.focus();
 };
 
-export const newProblem = () => shell?.newProblem();
+export function show(workspace: Workspace) {
+  void start(workspace).then(() => requestAnimationFrame(() => {
+    fit();
+    focus();
+  }));
+}

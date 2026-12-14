@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import type { Ref } from 'react';
 import { formatBytes, formatMemory, formatTime } from '../core/format';
 import { LIMITS } from '../core/limits';
 import type { TestCase } from '../core/problem';
@@ -7,6 +7,7 @@ import { VERDICT_LABELS, isFailure, verdictTone } from '../core/verdicts';
 import { DiffView } from './DiffView';
 
 interface Props {
+  ref: Ref<HTMLElement>;
   index: number;
   test: TestCase;
   state?: CaseState;
@@ -32,10 +33,7 @@ function SizeNote({ text }: { text: string }) {
   );
 }
 
-export const CaseCard = forwardRef<HTMLElement, Props>(function CaseCard(
-  { index, test, state, canRemove, onChange, onRemove, onRun, onUseOutput },
-  ref,
-) {
+export function CaseCard({ ref, index, test, state, canRemove, onChange, onRemove, onRun, onUseOutput }: Props) {
   const result = state?.status === 'done' ? state.result : null;
   const tone = result ? verdictTone(result.verdict) : state ? state.status : 'idle';
   const failed = result && isFailure(result.verdict);
@@ -134,4 +132,4 @@ export const CaseCard = forwardRef<HTMLElement, Props>(function CaseCard(
       )}
     </section>
   );
-});
+}

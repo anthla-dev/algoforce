@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
   AREAS, AREA_TITLES, EDITOR_MIN_HEIGHT, EDITOR_MIN_WIDTH, PANEL_MIN_HEIGHT, SIDE_MIN, VIEW_TITLES,
   areaOf, moveView, setArea, type AreaId, type Layout, type ViewId,
 } from '../core/layout';
 import { Area, type DropHint } from './Area';
-import { EditorCard, type EditorTabsProps } from './EditorCard';
+import { EditorCard } from './EditorCard';
+import { useDismiss } from './hooks/useDismiss';
+import { useEventListener } from './hooks/useEventListener';
+import { useWindowSize } from './hooks/useWindowSize';
 
 interface Props {
   layout: Layout;
@@ -14,7 +17,6 @@ interface Props {
   renderView: (view: ViewId, visible: boolean) => ReactNode;
   actions: (view: ViewId) => ReactNode;
   badge: (view: ViewId) => ReactNode;
-  editorTabs: EditorTabsProps;
   editor: ReactNode;
 }
 
@@ -25,23 +27,13 @@ const HEAD = 34;
 const CHROME = 35 + 28 + OUTER;
 const DRAG_TYPE = 'application/x-algoforce-view';
 
-function useWindowSize() {
-  const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
-  useEffect(() => {
-    const onResize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-  return size;
-}
-
 interface Menu {
   view: ViewId;
   x: number;
   y: number;
 }
 
-export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderView, actions, badge, editorTabs, editor }: Props) {
+export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderView, actions, badge, editor }: Props) {
   const [dragging, setDragging] = useState<ViewId | null>(null);
   const [hint, setHintState] = useState<DropHint>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -124,30 +116,11 @@ export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderV
     endDrag();
   };
 
-  useEffect(() => {
-    if (!dragging) return;
-    const clear = () => {
-      if (hintRef.current) setHint(null);
-    };
-    document.addEventListener('dragover', clear);
-    return () => document.removeEventListener('dragover', clear);
-  }, [dragging, setHint]);
+  useEventListener(document, 'dragover', () => {
+    if (hintRef.current) setHint(null);
+  }, { enabled: dragging !== null });
 
-  useEffect(() => {
-    if (!menu) return;
-    menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !menuRef.current?.contains(e.target as Node)) setMenu(null);
-    };
-    window.addEventListener('pointerdown', close, true);
-    window.addEventListener('keydown', close, true);
-    window.addEventListener('blur', close);
-    return () => {
-      window.removeEventListener('pointerdown', close, true);
-      window.removeEventListener('keydown', close, true);
-      window.removeEventListener('blur', close);
-    };
-  }, [menu]);
+  useDismiss(menuRef, menu, () => setMenu(null));
 
   const area = (id: AreaId) => layout[id].views.length > 0 && (
     <Area
@@ -194,7 +167,7 @@ export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderV
       {area('left')}
       {sash('left')}
       <div className="center" style={{ gridTemplateRows: `minmax(0, 1fr) ${bottomHeight ? GAP : 0}px ${bottomHeight}px` }}>
-        <EditorCard editorTabs={editorTabs} dragging={dragging} hint={hint} onHint={setHint} onDrop={drop}>
+        <EditorCard dragging={dragging} hint={hint} onHint={setHint} onDrop={drop}>
           {editor}
         </EditorCard>
         {sash('bottom')}

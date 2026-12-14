@@ -1,47 +1,13 @@
-import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { useCursor } from '../cursor';
+import { useState, type DragEvent, type ReactNode } from 'react';
 import { AREA_TITLES, type AreaId, type ViewId } from '../core/layout';
-import { SOURCE } from '../core/files';
-import { LIMITS } from '../core/limits';
 import type { DropHint } from './Area';
-import { FileIcon } from './FilesView';
-import { Icon } from './Icon';
-import { RenameInput } from './RenameInput';
-
-export interface EditorTabsProps {
-  tabs: string[];
-  active: string;
-  onSelect: (name: string) => void;
-  onClose: (name: string) => void;
-  onNew: () => void;
-  canCreate: boolean;
-  check: (name: string, current: string) => string | null;
-  onRename: (from: string, to: string) => void;
-}
 
 interface Props {
-  editorTabs: EditorTabsProps;
   dragging: ViewId | null;
   hint: DropHint;
   onHint: (hint: DropHint) => void;
   onDrop: () => void;
   children: ReactNode;
-}
-
-function Breadcrumbs({ fileName }: { fileName: string }) {
-  const { scopes } = useCursor();
-  return (
-    <nav className="breadcrumbs" aria-label="Breadcrumbs">
-      <span className="crumb"><FileIcon name={fileName} />{fileName}</span>
-      {scopes.map((s, i) => (
-        <span key={i} className="crumb">
-          <Icon name="chevron-right" className="crumb-sep" />
-          <Icon name="symbol-method" className={`symbol symbol-${s.kind}`} />
-          {s.name}
-        </span>
-      ))}
-    </nav>
-  );
 }
 
 function edgeAt(e: DragEvent<HTMLElement>): AreaId | null {
@@ -53,91 +19,7 @@ function edgeAt(e: DragEvent<HTMLElement>): AreaId | null {
   return distance < 0.34 ? edge : null;
 }
 
-function Tabs({ tabs, active, onSelect, onClose, onNew, canCreate, check, onRename }: EditorTabsProps) {
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const keys = (name: string) => (e: KeyboardEvent) => {
-    if (renaming) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onSelect(name);
-    } else if (e.key === 'F2' && name !== SOURCE) setRenaming(name);
-  };
-  return (
-    <div className="editor-tabs" role="tablist" aria-label="Open files">
-      {tabs.map((name, i) => {
-        const selected = name === active;
-        const shape = [
-          !selected && tabs[i + 1] === active && ' before-active',
-          !selected && tabs[i - 1] === active && ' after-active',
-          !selected && i > 0 && tabs[i - 1] !== active && ' separated',
-        ].filter(Boolean).join('');
-        return (
-          <div
-            key={name}
-            className={`editor-tab${shape}`}
-            role="tab"
-            aria-selected={selected}
-            tabIndex={selected ? 0 : -1}
-            title={name === SOURCE ? `${SOURCE}, your solution. The terminal compiles it with g++ ${SOURCE}` : `${name}. Double-click to rename`}
-            onClick={() => onSelect(name)}
-            onMouseDown={(e) => {
-              if (e.button === 1 && name !== SOURCE) {
-                e.preventDefault();
-                onClose(name);
-              }
-            }}
-            onDoubleClick={() => name !== SOURCE && setRenaming(name)}
-            onKeyDown={keys(name)}
-          >
-            <FileIcon name={name} />
-            {renaming === name ? (
-              <RenameInput
-                initial={name}
-                label={`New name for ${name}`}
-                check={(n) => check(n, name)}
-                onCommit={(n) => {
-                  setRenaming(null);
-                  onRename(name, n);
-                }}
-                onCancel={() => setRenaming(null)}
-              />
-            ) : (
-              <span className="tab-name">{name}</span>
-            )}
-            {name !== SOURCE && (
-              <button
-                type="button"
-                className="tab-close"
-                title="Close (the file stays in the Explorer)"
-                aria-label={`Close ${name}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onClose(name);
-                }}
-              >
-                <Icon name="close" />
-              </button>
-            )}
-          </div>
-        );
-      })}
-      <div className={`editor-fill${tabs[tabs.length - 1] === active ? ' after-active' : ''}`}>
-        <button
-          type="button"
-          className="area-action"
-          onClick={onNew}
-          disabled={!canCreate}
-          title={canCreate ? 'New file for a test input (in1, in2, …)' : `A problem can have at most ${LIMITS.maxFiles} files`}
-          aria-label="New file"
-        >
-          <Icon name="add" />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-export function EditorCard({ editorTabs, dragging, hint, onHint, onDrop, children }: Props) {
+export function EditorCard({ dragging, hint, onHint, onDrop, children }: Props) {
   const [focused, setFocused] = useState(false);
   const edge = hint && 'edge' in hint ? hint.edge : null;
 
@@ -158,9 +40,7 @@ export function EditorCard({ editorTabs, dragging, hint, onHint, onDrop, childre
       onFocus={() => setFocused(true)}
       onBlur={(e) => setFocused(e.currentTarget.contains(e.relatedTarget as Node | null))}
     >
-      <Tabs {...editorTabs} />
-      <Breadcrumbs fileName={editorTabs.active} />
-      <div className="editor">{children}</div>
+      {children}
       {dragging && (
         <div
           className="edge-overlay"

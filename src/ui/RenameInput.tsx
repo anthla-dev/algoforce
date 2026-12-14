@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 interface Props {
   initial: string;
@@ -10,12 +10,11 @@ interface Props {
 
 export function RenameInput({ initial, check, onCommit, onCancel, label }: Props) {
   const [value, setValue] = useState(initial);
-  const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   const problem = check(value.trim());
 
-  useEffect(() => {
-    const el = ref.current!;
+  const selectName = useCallback((el: HTMLInputElement | null) => {
+    if (!el) return;
     el.focus();
     const dot = initial.lastIndexOf('.');
     el.setSelectionRange(0, dot > 0 ? dot : initial.length);
@@ -32,7 +31,7 @@ export function RenameInput({ initial, check, onCommit, onCancel, label }: Props
   return (
     <span className="rename" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       <input
-        ref={ref}
+        ref={selectName}
         className="rename-input"
         value={value}
         aria-label={label}

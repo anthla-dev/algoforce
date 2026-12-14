@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { defaultLayout, sameLayout } from '../core/layout';
 import { LIMITS } from '../core/limits';
-import { FONT_SIZE, TAB_SIZES, type EditorPrefs } from '../core/prefs';
-import { CHECKERS, type Checker, type Problem } from '../core/problem';
+import { FONT_SIZE, TAB_SIZES, samePrefs } from '../core/prefs';
+import { CHECKERS, isChecker, settingsAreDefault } from '../core/problem';
 import { DEFAULT_FONT_SIZE } from '../services/platform';
+import { DEFAULT_PREFS, type Workspace } from '../services/workspace';
+import { useModal } from './hooks/useModal';
+import { useStore } from './hooks/useStore';
 
 interface NumberFieldProps {
   id: string;
@@ -17,7 +21,11 @@ interface NumberFieldProps {
 
 function NumberField({ id, value, min, max, step, unit, wide, onCommit }: NumberFieldProps) {
   const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
+  const [shown, setShown] = useState(value);
+  if (value !== shown) {
+    setShown(value);
+    setDraft(String(value));
+  }
   const valid = (n: number) => Number.isFinite(n) && n >= min && n <= max;
   return (
     <span className="field">
@@ -43,19 +51,10 @@ function NumberField({ id, value, min, max, step, unit, wide, onCommit }: Number
 }
 
 interface Props {
+  workspace: Workspace;
   open: boolean;
-  problem: Problem;
-  prefs: EditorPrefs;
-  onProblemChange: (patch: Partial<Problem>) => void;
-  onPrefsChange: (patch: Partial<EditorPrefs>) => void;
   onEditTemplate: () => void;
   onClose: () => void;
-  problemIsDefault: boolean;
-  prefsAreDefault: boolean;
-  layoutIsDefault: boolean;
-  onResetProblem: () => void;
-  onResetEditor: () => void;
-  onResetLayout: () => void;
 }
 
 function GroupHead({ id, title, isDefault, onReset, what }: { id: string; title: string; isDefault: boolean; onReset: () => void; what: string }) {
@@ -76,18 +75,19 @@ function GroupHead({ id, title, isDefault, onReset, what }: { id: string; title:
   );
 }
 
-export function SettingsDialog({
-  open, problem, prefs, onProblemChange, onPrefsChange, onEditTemplate, onClose,
-  problemIsDefault, prefsAreDefault, layoutIsDefault, onResetProblem, onResetEditor, onResetLayout,
-}: Props) {
+export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const problem = useStore(workspace.problem);
+  const prefs = useStore(workspace.prefs);
+  const layout = useStore(workspace.layout);
+  useModal(ref, open);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
+  const onProblemChange = workspace.edit;
+  const onPrefsChange = workspace.updatePrefs;
+  const resetEditor = () => {
+    if (prefs.template !== null && !confirm('Reset the editor settings? Your custom template is replaced by the default one.')) return;
+    workspace.updatePrefs(DEFAULT_PREFS);
+  };
 
   return (
     <dialog
@@ -106,7 +106,7 @@ export function SettingsDialog({
         </header>
 
         <section className="settings-group" aria-labelledby="settings-problem">
-          <GroupHead id="settings-problem" title="This problem" isDefault={problemIsDefault} onReset={onResetProblem} what="limits and output check" />
+          <GroupHead id="settings-problem" title="This problem" isDefault={settingsAreDefault(problem)} onReset={workspace.resetSettings} what="limits and output check" />
           <p className="settings-note">
             Saved in this browser with your code and cases. Time limit up to {LIMITS.maxTimeMs.toLocaleString()} ms,
             memory limit up to {LIMITS.maxMemoryMb} MB.
@@ -120,7 +120,7 @@ export function SettingsDialog({
               onCommit={(memoryLimitMb) => onProblemChange({ memoryLimitMb })} />
             <label htmlFor="set-compare">Compare output</label>
             <select id="set-compare" value={problem.checker}
-              onChange={(e) => onProblemChange({ checker: e.target.value as Checker })}>
+              onChange={(e) => isChecker(e.target.value) && onProblemChange({ checker: e.target.value })}>
               {CHECKERS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
             {problem.checker === 'float' && (
@@ -134,7 +134,7 @@ export function SettingsDialog({
         </section>
 
         <section className="settings-group" aria-labelledby="settings-editor">
-          <GroupHead id="settings-editor" title="Editor" isDefault={prefsAreDefault} onReset={onResetEditor} what="editor settings" />
+          <GroupHead id="settings-editor" title="Editor" isDefault={samePrefs(prefs, DEFAULT_PREFS)} onReset={resetEditor} what="editor settings" />
           <p className="settings-note">Remembered in this browser. The defaults are VS Code’s.</p>
           <label className="check">
             <input type="checkbox" checked={prefs.autocomplete}
@@ -170,7 +170,7 @@ export function SettingsDialog({
         </section>
 
         <section className="settings-group" aria-labelledby="settings-layout">
-          <GroupHead id="settings-layout" title="Layout" isDefault={layoutIsDefault} onReset={onResetLayout} what="panel layout" />
+          <GroupHead id="settings-layout" title="Layout" isDefault={sameLayout(layout, defaultLayout(window.innerWidth))} onReset={workspace.resetLayout} what="panel layout" />
           <p className="settings-note">
             Drag the Test cases, Output and Terminal tabs to move them between the left, right and bottom, or right-click a tab.
             The arrow on each one folds it away.

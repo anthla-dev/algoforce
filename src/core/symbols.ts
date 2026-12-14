@@ -66,3 +66,5 @@ export function enclosingScopes(source: string, offset: number): Scope[] {
   }
   return stack.filter((s): s is Scope => s !== null);
 }
+
+export const sameScopes = (a: Scope[], b: Scope[]) => a.length === b.length && a.every((s, i) => s.name === b[i].name && s.kind === b[i].kind);
