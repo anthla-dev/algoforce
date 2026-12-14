@@ -3,6 +3,7 @@ import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import type { Diagnostic } from '../types';
 import type { EditorPrefs } from '../prefs';
+import { EDITOR_THEME } from '../theme';
 
 interface Props {
   path: string;
@@ -49,6 +50,9 @@ export function editorOptions(prefs: EditorPrefs, inDialog: boolean): Monaco.edi
     automaticLayout: true,
     padding: { top: 12, bottom: 12 },
     renderLineHighlight: 'line',
+    bracketPairColorization: { enabled: true },
+    scrollbar: { useShadows: false },
+    overviewRulerBorder: false,
     smoothScrolling: true,
     fixedOverflowWidgets: !inDialog,
     quickSuggestions: suggest ? { other: 'on', comments: 'off', strings: 'off' } : false,
@@ -122,7 +126,7 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
       path={path}
       language={language}
       value={value}
-      theme="algoforce-ink"
+      theme={EDITOR_THEME}
       onMount={onMount}
       onChange={(v) => onChange(v ?? '')}
       options={options}

@@ -9,6 +9,7 @@ import { LIMITS } from './judge/limits';
 import { EDITOR_MIN_HEIGHT, PANEL_MIN_HEIGHT, loadLayout, saveLayout, type Layout } from './layout';
 import { defaultTemplate, loadPrefs, savePrefs, startPosition, startingCode, type EditorPrefs } from './prefs';
 import { createSaver, restoreProblem, savedAt, type SaveStatus, type Workspace } from './storage';
+import { CPP } from './theme';
 import { forgetPrograms, type Bridge } from './terminal/session';
 import { VerdictStrip } from './components/VerdictStrip';
 import type { CaseState, CompileEvent, Diagnostic, DoneEvent, Problem, RunEvent, RunPhase, Standard, TestCase } from './types';
@@ -380,7 +381,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
           <div className="editor">
             <CodeEditor
               path="main.cpp"
-              language="cpp"
+              language={CPP}
               value={problem.source}
               markers={markers}
               onChange={(source) => update({ source })}

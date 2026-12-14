@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import { TEMPLATE_MAX_CHARS, type EditorPrefs } from '../prefs';
 import { applyIndent, editorOptions } from './CodeEditor';
+import { CPP, EDITOR_THEME } from '../theme';
 
 interface Props {
   open: boolean;
@@ -48,8 +49,8 @@ export function TemplateDialog({ open, value, defaultValue, prefs, onSave, onClo
           {open && (
             <Editor
               path="template.cpp"
-              language="cpp"
-              theme="algoforce-ink"
+              language={CPP}
+              theme={EDITOR_THEME}
               value={draft}
               onChange={(v) => setDraft(v ?? '')}
               options={options}

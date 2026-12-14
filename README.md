@@ -217,6 +217,8 @@ Every program runs in a background worker that is shut down when its case ends, 
 | `src/api.ts` | The C++ language settings, the starting template and a fresh problem; run entry points used by the page |
 | `src/components/` | Editor, case cards, verdict card, diff view, the Output/Terminal panel, settings and template windows |
 | `src/prefs.ts` | Editor settings and the starting template, saved in this browser |
+| `src/palette.ts` | VS Code's Dark Modern colours, shared by the page, the editor and the terminal |
+| `src/theme.ts` | The editor's colour theme (Dark Modern with Dark+ syntax colours) and a C++ highlighter that also marks function calls and standard types |
 | `src/storage.ts` | Saves the open problem (code, cases, settings) in this browser's IndexedDB and restores it on load |
 | `src/layout.ts` | The bottom panel's size, open tab and whether it's open, saved in this browser |
 | `src/terminal/` | The contest terminal: command parsing, `g++` flags, line editing, and running programs |
