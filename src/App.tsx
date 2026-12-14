@@ -6,6 +6,7 @@ import { SettingsDialog } from './components/SettingsDialog';
 import { TemplateDialog } from './components/TemplateDialog';
 import { LIMITS } from './judge/limits';
 import { defaultTemplate, loadPrefs, savePrefs, startingCode, type EditorPrefs } from './prefs';
+import { createSaver, restoreProblem, type SaveStatus, type Workspace } from './storage';
 import { VerdictStrip } from './components/VerdictStrip';
 import type { CaseState, CompileEvent, Diagnostic, DoneEvent, Problem, RunEvent, RunPhase, TestCase } from './types';
 import { modKey } from './verdicts';
@@ -15,9 +16,29 @@ function fileName(name: string) {
   return `${base || 'solution'}.cpp`;
 }
 
-export default function App() {
+const NOT_SAVED: Record<Exclude<SaveStatus, 'saved'>, { label: string; detail: string }> = {
+  unavailable: {
+    label: 'Not saved: browser storage is off',
+    detail: 'This browser won’t let the site store data, so a reload starts over. Download your code before you leave.',
+  },
+  full: {
+    label: 'Not saved: browser storage is full',
+    detail: 'Your latest changes are too big to store. Shorten large test cases or free up space, and download your code before you leave.',
+  },
+  failed: {
+    label: 'Not saved',
+    detail: 'Your latest changes couldn’t be stored, so a reload might lose them. The next change tries again. Download your code to be safe.',
+  },
+};
+
+export default function App({ workspace }: { workspace: Workspace }) {
   const [prefs, setPrefs] = useState<EditorPrefs>(loadPrefs);
-  const [problem, setProblem] = useState<Problem>(() => freshProblem(startingCode(prefs)));
+  const [problem, setProblem] = useState<Problem>(() => {
+    const fresh = freshProblem(startingCode(prefs));
+    return restoreProblem(workspace.saved, fresh) ?? fresh;
+  });
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>(workspace.available ? 'saved' : 'unavailable');
+  const [saver] = useState(() => createSaver(workspace.available, setSaveStatus));
   const [cases, setCases] = useState<Record<string, CaseState>>({});
   const [runIds, setRunIds] = useState<string[]>([]);
   const [compile, setCompile] = useState<CompileEvent | null>(null);
@@ -215,6 +236,21 @@ export default function App() {
 
   useEffect(() => savePrefs(prefs), [prefs]);
 
+  useEffect(() => saver.schedule(problem), [saver, problem]);
+
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') saver.flush();
+    };
+    window.addEventListener('pagehide', saver.flush);
+    document.addEventListener('visibilitychange', onHidden);
+    return () => {
+      window.removeEventListener('pagehide', saver.flush);
+      document.removeEventListener('visibilitychange', onHidden);
+      saver.flush();
+    };
+  }, [saver]);
+
   const startDrag = (e: React.PointerEvent) => {
     e.preventDefault();
     const rect = mainRef.current!.getBoundingClientRect();
@@ -257,6 +293,11 @@ export default function App() {
             value={problem.name}
             onChange={(e) => update({ name: e.target.value })}
           />
+          {saveStatus !== 'saved' && (
+            <span className="save-warning" role="status" title={NOT_SAVED[saveStatus].detail}>
+              {NOT_SAVED[saveStatus].label}
+            </span>
+          )}
         </div>
 
         <div className="bar-actions">

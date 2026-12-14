@@ -88,7 +88,8 @@ export function SettingsDialog({ open, problem, prefs, onProblemChange, onPrefsC
         <section className="settings-group" aria-labelledby="settings-problem">
           <h3 id="settings-problem">This problem</h3>
           <p className="settings-note">
-            Time limit up to {LIMITS.maxTimeMs.toLocaleString()} ms, memory limit up to {LIMITS.maxMemoryMb} MB.
+            Saved in this browser with your code and cases. Time limit up to {LIMITS.maxTimeMs.toLocaleString()} ms,
+            memory limit up to {LIMITS.maxMemoryMb} MB.
           </p>
           <div className="fields">
             <label htmlFor="set-time">Time limit</label>

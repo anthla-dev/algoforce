@@ -11,6 +11,7 @@ import '@fontsource-variable/jetbrains-mono';
 import './styles.css';
 
 import App from './App';
+import { loadWorkspace } from './storage';
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
@@ -45,8 +46,10 @@ monaco.editor.defineTheme('algoforce-ink', {
 
 document.fonts?.ready.then(() => monaco.editor.remeasureFonts());
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+loadWorkspace().then((workspace) => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App workspace={workspace} />
+    </StrictMode>,
+  );
+});

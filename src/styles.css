@@ -78,6 +78,14 @@ input.name {
   font-weight: 600;
 }
 input.name:hover, input.name:focus { border-color: var(--rule); background: var(--ink); }
+.save-warning {
+  color: var(--v-tle);
+  border: 1px solid currentColor;
+  border-radius: var(--r);
+  padding: 2px 8px;
+  font-size: 12px;
+  cursor: help;
+}
 
 
 button.ghost, a.ghost {

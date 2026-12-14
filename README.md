@@ -2,7 +2,7 @@
 
 A browser IDE for Codeforces-style problems. Write C++ next to your test cases, press Run, and get a verdict for each case (AC, WA, TLE, MLE, RE, OLE, CE) with run time, memory, and a diff around the first mismatch.
 
-Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and nothing is stored: reloading the page starts over. The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
+Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and your code and test cases are saved in the browser, so a reload picks up where you left off. The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
 
 Live site: https://algoforce.pages.dev
 
@@ -16,11 +16,14 @@ Live site: https://algoforce.pages.dev
 
 - **Leave Expected output empty** to just run a case. It shows as "Ran without a check", and **Use as expected output** copies the program's output into the case. The button is turned off when the output was longer than 64 KB, because only the first 64 KB is kept.
 - **Settings** (top right) holds two kinds of options:
-  - for the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact);
+  - for the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact). These are saved with the problem;
   - for the editor: autocomplete suggestions, automatic closing of brackets and quotes, tab size (2 or 4 spaces), font size, and the starting template. **Edit template** opens a window where you can change the code new problems start with, then **Save** it or **Restore default**. These are remembered in this browser.
 - **Download .cpp** saves the editor's code as a file named after the problem, or `solution.cpp` if it has no name, ready to submit.
 - **New problem** clears the code, the cases and the problem's settings. If there is anything to lose, it asks first.
-- **Your code and cases aren't saved.** Reloading or closing the page clears them, so download your code before you leave. Only the editor settings and starting template are remembered.
+- **Your work is saved in this browser.** The code, the cases, the problem's name and its settings are saved as you type, and come back when you reload or reopen the site. Run results aren't kept, so run again after a reload.
+  - Saved work stays in this browser on this device. Clearing the site's data, or browsing in a private window and closing it, deletes it.
+  - If the site is open in two tabs, the tab you changed last is what's saved.
+  - If the browser won't let the site store data, or storage is full, the bar shows **Not saved** next to the problem name. Hover over it for the reason, and download your code before you leave.
 
 ## Deploying to Cloudflare Pages
 
@@ -185,6 +188,7 @@ Every program runs in a background worker that is shut down when its case ends, 
 | `src/api.ts` | The C++ language settings, the starting template and a fresh problem; run entry points used by the page |
 | `src/components/` | Editor, case cards, verdict card, diff view, settings and template windows |
 | `src/prefs.ts` | Editor settings and the starting template, saved in this browser |
+| `src/storage.ts` | Saves the open problem (code, cases, settings) in this browser's IndexedDB and restores it on load |
 | `src/judge/runner.ts` | Compiles once, runs each case in its own worker, enforces limits, reports verdicts |
 | `src/judge/compile.worker.ts` | Runs Clang in a worker and loads the toolchain |
 | `src/judge/run.worker.ts` | Runs one test case and checks its output |
