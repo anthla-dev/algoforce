@@ -260,7 +260,7 @@ State lives in stores (`src/services/store.ts`). `src/services/workspace.ts` mak
 
 - each layer imports only the layers and packages it may;
 - workers start only from `services/`, by URL;
-- effects only in `ui/hooks/` and `ui/widgets/`;
+- hooks only in `ui/hooks/`, and effects only there and in `ui/widgets/`;
 - browser storage only through `src/services/storage.ts`;
 - no page globals in `core/`;
 - camelCase names, except `src/core/saved-problem.ts`, which keeps the saved format's snake_case so saved work still loads;
@@ -290,7 +290,7 @@ Each failure says what to do instead. To add a rule, add a test there.
 | `src/services/shell.ts`, `process.ts` | The contest terminal's commands and line editing, and a running program's input and output |
 | `src/services/storage.ts`, `platform.ts`, `download.ts` | Saving in this browser, the system's editor font and modifier key, and downloading the code |
 | `src/ui/App.tsx` and the other components | The title bar, the draggable areas (`Workbench`, `Area`), editor tabs and breadcrumbs, the Test cases, Output and Explorer views, the status bar, and the settings and template windows |
-| `src/ui/hooks/` | `useStore`, `useEventListener`, `useModal`, `useDismiss`, `useLatest` and `useWindowSize` |
+| `src/ui/hooks/` | `useStore`, `useEventListener`, `useModal`, `useDismiss`, `useLatest`, `useWindowSize` and `useAddCase` |
 | `src/ui/widgets/` | The Monaco editors, their theme and a C++ highlighter that colours code the way VS Code does with the C/C++ extension, and the xterm terminal |
 | `src/ui/styles.css` | VS Code's Dark 2026 colours and every size; the editor and terminal themes read their colours from it |
 | `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files and precompiles `<bits/stdc++.h>`; runs before `dev` and `build` |

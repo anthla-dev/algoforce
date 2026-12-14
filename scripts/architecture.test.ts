@@ -42,6 +42,7 @@ const PAGE_GLOBALS = [
   'setTimeout', 'setInterval', 'requestAnimationFrame', 'performance', 'postMessage',
 ];
 const SNAKE_CASE = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
+const HOOK_NAME = /^use[A-Z]/;
 
 interface Reference {
   from: string;
@@ -60,6 +61,7 @@ interface SourceFile {
   packages: string[];
   exports: string[];
   identifiers: { name: string; line: number; reference: boolean }[];
+  declared: { name: string; line: number }[];
   newWorker: number[];
 }
 
@@ -123,6 +125,7 @@ function readSource(path: string): SourceFile {
     packages: [],
     exports: parsed.module.staticExports.flatMap((e) => e.entries.map((entry) => entry.exportName.name ?? 'default')),
     identifiers: [],
+    declared: [],
     newWorker: [],
   };
   const addSpecifier = (spec: string, names: string[], typeOnly: boolean, viaUrl: boolean) => {
@@ -152,6 +155,11 @@ function readSource(path: string): SourceFile {
     }
     if (node.type === 'Identifier') {
       file.identifiers.push({ name: node.name as string, line: lineAt(source, node.start), reference: isReference(parent, key) });
+      const declares = (parent?.type === 'FunctionDeclaration' || parent?.type === 'VariableDeclarator') && key === 'id';
+      const value = (parent?.value as Node | undefined)?.type ?? '';
+      const names = ['Property', 'MethodDefinition', 'PropertyDefinition'].includes(parent?.type ?? '') && key === 'key' && parent?.computed !== true
+        && ['FunctionExpression', 'ArrowFunctionExpression'].includes(value);
+      if (declares || names) file.declared.push({ name: node.name as string, line: lineAt(source, node.start) });
     }
   });
   return file;
@@ -213,6 +221,13 @@ describe('architecture', () => {
       .filter((f) => f.layer === 'ui' && !f.path.startsWith('src/ui/hooks/') && !f.path.startsWith('src/ui/widgets/'))
       .flatMap((f) => f.identifiers.filter((id) => EFFECTS.includes(id.name)).map((id) => `${where(f, id.line)} uses ${id.name}`));
     expect(unique(violations), 'Components do not call effects. Use a hook from src/ui/hooks (useStore, useEventListener, useModal, useDismiss, useLatest) or wrap the library in src/ui/widgets.').toEqual([]);
+  });
+
+  it('defines hooks only in ui/hooks', () => {
+    const violations = product
+      .filter((f) => !f.path.startsWith('src/ui/hooks/'))
+      .flatMap((f) => f.declared.filter((d) => HOOK_NAME.test(d.name)).map((d) => `${where(f, d.line)} defines ${d.name}`));
+    expect(violations, 'A name that starts with use is a React hook. Put hooks in src/ui/hooks; give anything else another name.').toEqual([]);
   });
 
   it('reads and writes browser storage only in services/storage.ts', () => {

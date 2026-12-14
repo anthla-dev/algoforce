@@ -187,7 +187,7 @@ export function createWorkspace(saved: SavedWorkspace) {
       run.update((s) => forgetCase(s, id));
     },
 
-    useOutputAsExpected(id: string) {
+    copyOutputToExpected(id: string) {
       const s = run.get().cases[id];
       if (s?.status === 'done' && s.result.stdout !== undefined) problem.update((p) => withCaseChanged(p, id, { expected: s.result.stdout }));
     },

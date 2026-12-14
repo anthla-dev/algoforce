@@ -1,27 +1,14 @@
-import { useRef } from 'react';
-import { flushSync } from 'react-dom';
 import { LIMITS } from '../core/limits';
 import { isBusy } from '../core/run';
 import { MOD_KEY } from '../services/platform';
 import type { Workspace } from '../services/workspace';
 import { CaseCard } from './CaseCard';
+import type { CaseCards } from './hooks/useAddCase';
 import { useStore } from './hooks/useStore';
 import { Icon } from './Icon';
 import { VerdictStrip } from './VerdictStrip';
 
-export function useAddCase(workspace: Workspace) {
-  const cards = useRef<Record<string, HTMLElement | null>>({});
-  const add = () => {
-    let id = '';
-    flushSync(() => {
-      id = workspace.addCase();
-    });
-    cards.current[id]?.scrollIntoView({ block: 'nearest' });
-  };
-  return { cards, add };
-}
-
-export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; cards: ReturnType<typeof useAddCase>['cards']; onAdd: () => void }) {
+export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; cards: CaseCards; onAdd: () => void }) {
   const problem = useStore(workspace.problem);
   const run = useStore(workspace.run);
   const full = problem.tests.length >= LIMITS.maxCases;
@@ -50,7 +37,7 @@ export function CasesView({ workspace, cards, onAdd }: { workspace: Workspace; c
             onChange={(patch) => workspace.updateCase(t.id, patch)}
             onRemove={() => workspace.removeCase(t.id)}
             onRun={() => workspace.runCases({ caseId: t.id })}
-            onUseOutput={() => workspace.useOutputAsExpected(t.id)}
+            onUseOutput={() => workspace.copyOutputToExpected(t.id)}
           />
         ))}
         <div className="cases-foot">
