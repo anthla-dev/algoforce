@@ -11,6 +11,8 @@ import { enclosingScopes } from '../symbols';
 
 interface Props {
   path: string;
+  files: readonly string[];
+  problem: number;
   language: string;
   value: string;
   markers: Diagnostic[];
@@ -106,7 +108,14 @@ export function editorOptions(prefs: EditorPrefs, inDialog: boolean): Monaco.edi
 export const applyIndent = (editor: Monaco.editor.IStandaloneCodeEditor | null, tabSize: number) =>
   editor?.getModel()?.updateOptions({ tabSize, indentSize: tabSize, insertSpaces: true });
 
-export function CodeEditor({ path, language, value, markers, onChange, onRun, onDownload, revealLine, prefs, trackCursor = false, focusRequest = 0 }: Props) {
+function showValue(editor: Monaco.editor.IStandaloneCodeEditor, value: string) {
+  const model = editor.getModel();
+  if (!model || model.getValue() === value) return;
+  editor.executeEdits('', [{ range: model.getFullModelRange(), text: value, forceMoveMarkers: true }]);
+  editor.pushUndoStop();
+}
+
+export function CodeEditor({ path, files, problem, language, value, markers, onChange, onRun, onDownload, revealLine, prefs, trackCursor = false, focusRequest = 0 }: Props) {
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
   const handlers = useRef({ onRun, onDownload });
@@ -115,6 +124,9 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
   prefsRef.current = prefs;
   const revealRef = useRef(revealLine);
   revealRef.current = revealLine;
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const shown = useRef(new Set<string>());
 
   const onMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
@@ -125,6 +137,7 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
     editor.addCommand(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter, () => handlers.current.onRun('failing'), 'algoforceMainEditor');
     editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => handlers.current.onDownload(), 'algoforceMainEditor');
     applyIndent(editor, prefsRef.current.tabSize);
+    showValue(editor, valueRef.current);
     if (trackCursor) {
       let frame = 0;
       const report = () => {
@@ -152,6 +165,25 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
   useEffect(() => {
     applyIndent(editorRef.current, prefs.tabSize);
   }, [prefs.tabSize, path]);
+
+  useEffect(() => {
+    if (editorRef.current) showValue(editorRef.current, valueRef.current);
+  }, [path]);
+
+  useEffect(() => {
+    const monaco = monacoRef.current;
+    shown.current.add(path);
+    if (!monaco) return;
+    for (const name of shown.current) {
+      if (name === path || files.includes(name)) continue;
+      monaco.editor.getModel(monaco.Uri.parse(name))?.dispose();
+      shown.current.delete(name);
+    }
+  }, [files, path]);
+
+  useEffect(() => {
+    if (problem) editorRef.current?.getModel()?.setValue(valueRef.current);
+  }, [problem]);
 
   useEffect(() => {
     const editor = editorRef.current;

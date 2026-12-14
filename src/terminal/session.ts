@@ -105,4 +105,4 @@ export const clear = () => {
   term?.focus();
 };
 
-export const forgetPrograms = () => shell?.forgetPrograms();
+export const newProblem = () => shell?.newProblem();

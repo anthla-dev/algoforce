@@ -139,6 +139,7 @@ export class Shell {
   private atLineStart = true;
   private lastRun: ExitInfo | null = null;
   private tooLong = 0;
+  private problem = 0;
 
   constructor(private host: ShellHost) {}
 
@@ -146,8 +147,14 @@ export class Shell {
     this.prompt();
   }
 
-  forgetPrograms() {
+  newProblem() {
+    this.problem++;
     this.programs.clear();
+    this.pending = '';
+    if (this.input) {
+      this.input.line = '';
+      this.input.onInterrupt();
+    } else this.interrupt?.();
   }
 
   clear() {
@@ -492,18 +499,20 @@ export class Shell {
     const room = fileRoom(files, name);
     if (text.length > room) text = text.slice(0, room);
     let cut = false;
+    const problem = this.problem;
     this.programs.delete(name);
     this.host.setFile(name, text);
     return {
       terminal: false,
       write: (t) => {
-        if (cut) return;
+        if (cut || problem !== this.problem) return;
         if (text.length + t.length > room) {
           text += t.slice(0, room - text.length);
           cut = true;
         } else text += t;
       },
       close: () => {
+        if (problem !== this.problem) return;
         this.host.setFile(name, text);
         if (cut) {
           const why = room < 4 * 1024 * 1024 ? 'files can hold 32 MB in all' : 'a file can hold 4 MB';
@@ -661,13 +670,14 @@ export class Shell {
     if ('error' in plan) return this.fail(plan.error);
     for (const note of plan.notes) this.out(`${dim(`${name}: note: ${note}`)}\n`);
     this.host.write(dim(`compiling ${plan.source}…`));
+    const problem = this.problem;
     const job = compileProgram(this.readFile(plan.source) ?? '', plan.args, plan.source);
     this.interrupt = job.cancel;
     const res = await job.result;
     this.interrupt = null;
     this.host.write('\r\x1b[K');
     this.atLineStart = true;
-    if (res.reason === 'cancelled') return this.fail('^C', 130);
+    if (res.reason === 'cancelled' || problem !== this.problem) return this.fail('^C', 130);
     if (res.log) this.out(res.log.endsWith('\n') ? res.log : `${res.log}\n`);
     if (!res.ok || !res.wasm) return res.reason ? this.fail(`${name}: ${res.reason}`) : 1;
     if (hasFile(this.host.files(), plan.output)) this.host.setFile(plan.output, null);

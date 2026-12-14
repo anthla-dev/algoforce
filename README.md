@@ -22,7 +22,7 @@ Live site: https://algoforce.pages.dev
   - For the editor: autocomplete suggestions, automatic closing of brackets and quotes, tab size (2 or 4 spaces), font size, and the starting template. **Edit template** opens a window where you can change the code new problems start with, then **Save** it or **Restore default**. These are remembered in this browser. Resetting asks first if you have a custom template.
   - The layout: **Reset to defaults** puts the Explorer back on the left, the test cases on the right, and the output and terminal at the bottom.
 - **Download .cpp** saves the editor's code as a file named after the problem, or `solution.cpp` if it has no name, ready to submit.
-- **New problem** clears the code, the cases and the problem's settings. If there is anything to lose, it asks first.
+- **New problem** clears the code, the cases, the files and the problem's settings. If there is anything to lose, it asks first. It also stops anything running in the terminal, forgets compiled programs, and starts the editor's undo history afresh, so nothing from the old problem can come back.
 - **Your work is saved in this browser.** The code, the cases, the problem's name and its settings are saved as you type, and come back when you reload or reopen the site. Run results aren't kept, so run again after a reload.
   - Saved work stays in this browser on this device. Clearing the site's data, or browsing in a private window and closing it, deletes it.
   - If the site is open in two tabs, the tab you changed last is what's saved.

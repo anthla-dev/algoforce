@@ -72,6 +72,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
   const [layout, setLayout] = useState<Layout>(loadLayout);
   const [savedTabs, setTabs] = useState<EditorTabs>(loadTabs);
   const [editorFocus, setEditorFocus] = useState(0);
+  const [problemNumber, setProblemNumber] = useState(0);
   const [editorReveal, setReveal] = useState<Reveal | null>(() =>
     problem.source === startingCode(prefs) ? startReveal(problem.source) : null);
 
@@ -111,8 +112,9 @@ export default function App({ workspace }: { workspace: Workspace }) {
     resetRun();
     const next = freshProblem(startingCode(prefsRef.current));
     commit(next);
-    session.forgetPrograms();
+    session.newProblem();
     setTabs({ open: [], active: SOURCE });
+    setProblemNumber((n) => n + 1);
     setReveal(startReveal(next.source));
   };
 
@@ -223,6 +225,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
   useEffect(() => saveTabs(savedTabs), [savedTabs]);
   const tabs = visibleTabs(savedTabs, problem.files);
   const activeFile = tabs.active;
+  const fileNames = useMemo(() => [SOURCE, ...Object.keys(problem.files)], [problem.files]);
 
   useEffect(() => {
     if (workspace.fromBackup) saver.schedule(problemRef.current);
@@ -561,6 +564,8 @@ export default function App({ workspace }: { workspace: Workspace }) {
         editor={(
           <CodeEditor
             path={activeFile}
+            files={fileNames}
+            problem={problemNumber}
             language={isCpp(activeFile) ? CPP : 'plaintext'}
             value={activeFile === SOURCE ? problem.source : fileText(problem.files, activeFile) ?? ''}
             markers={activeFile === SOURCE ? markers : NO_MARKERS}
