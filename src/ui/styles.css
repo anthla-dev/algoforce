@@ -1,7 +1,8 @@
 :root {
-  --editor: #121314;
-  --editor-fg: #bbbebf;
-  --line-number: #858889;
+  --editor: #1e1e1e;
+  --editor-fg: #d4d4d4;
+  --line-number: #858585;
+  --code: #121314;
   --window: #191a1b;
   --widget: #202122;
   --line: #242526;
@@ -585,7 +586,7 @@ button.status-item:hover { background: var(--hover); color: var(--fg); }
   padding: 1px 8px;
   border-radius: 9px;
   background: var(--tone);
-  color: var(--editor);
+  color: var(--code);
 }
 .badge.pending { background: transparent; color: var(--fg-muted); border: 1px dashed var(--input-border); }
 .badge.running { border-style: solid; color: var(--fg); }
@@ -597,7 +598,7 @@ button.status-item:hover { background: var(--hover); color: var(--fg); }
 .io label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg-muted); }
 .size-note { font-size: 12px; color: var(--fg-muted); }
 .size-note.full { color: var(--warning); }
-textarea { resize: vertical; padding: 4px 8px; font-size: 13px; line-height: 1.4; min-height: 44px; background: var(--editor); }
+textarea { resize: vertical; padding: 4px 8px; font-size: 13px; line-height: 1.4; min-height: 44px; background: var(--code); }
 
 .result { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .reason { margin: 0; font-size: 13px; }
@@ -606,7 +607,7 @@ pre.output {
   margin: 6px 0;
   max-height: 260px;
   overflow: auto;
-  background: var(--editor);
+  background: var(--code);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   padding: 4px 8px;
@@ -619,8 +620,8 @@ pre.output.stderr { color: var(--error); white-space: pre-wrap; }
 .diff-head, .diff-row { display: grid; grid-template-columns: 44px 1fr 44px 1fr; }
 .diff-head { grid-template-columns: 1fr 1fr; background: var(--line); color: var(--fg-muted); font-size: 12px; }
 .diff-head span { padding: 4px 8px 4px 52px; }
-.diff-row .ln { text-align: right; padding: 1px 8px; color: var(--fg-faint); font-family: var(--mono); background: var(--editor); }
-.diff-row .cell { padding: 1px 8px; white-space: pre; overflow: hidden; text-overflow: ellipsis; background: var(--editor); }
+.diff-row .ln { text-align: right; padding: 1px 8px; color: var(--fg-faint); font-family: var(--mono); background: var(--code); }
+.diff-row .cell { padding: 1px 8px; white-space: pre; overflow: hidden; text-overflow: ellipsis; background: var(--code); }
 .diff-row.differs .cell { background: #9bb95533; }
 .diff-row.differs .cell:nth-of-type(2) { background: #ff000033; }
 .diff-row.anchor .cell { border-top: 1px solid #f14c4c66; border-bottom: 1px solid #f14c4c66; }

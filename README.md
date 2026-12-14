@@ -2,7 +2,7 @@
 
 A browser IDE for Codeforces-style problems. Write C++ next to your test cases, press Run, and get a verdict for each case (AC, WA, TLE, MLE, RE, OLE, CE) with run time, memory, and a diff around the first mismatch.
 
-Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and your code and test cases are saved in the browser, so a reload picks up where you left off. The page looks like VS Code 1.150 with its default Dark 2026 theme: the same editor font, syntax colours and layout, with the test cases, the compiler output and a contest terminal in tabs you can drag wherever you like. The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
+Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and your code and test cases are saved in the browser, so a reload picks up where you left off. The page looks like VS Code 1.150 with its default Dark 2026 theme, and the code editor uses VS Code's Dark+ colours: the same editor font, syntax colours and layout, with the test cases, the compiler output and a contest terminal in tabs you can drag wherever you like. The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
 
 Live site: https://algoforce.pages.dev
 
@@ -42,7 +42,7 @@ Live site: https://algoforce.pages.dev
   - **Folding.** The arrow at the right of each tab row folds that area away: the bottom panel folds down to its tabs, and a side bar folds to a strip of icons. Click an icon to open it again. Dragging an edge resizes an area, and dragging it most of the way closed folds it.
   - Ctrl + ` shows the terminal wherever it is, and pressing it again folds that area. The layout is remembered in this browser.
 - **The status bar** at the bottom shows the compiler's error and warning counts and the last result. Click either to show its view. On the right are the cursor's line and column, the tab size and the C++ standard.
-- **Looks like VS Code.** The colours are VS Code's Dark 2026 theme, and the syntax colours match what VS Code shows for C++ with the C/C++ extension. The editor uses VS Code's default font for your system (Consolas on Windows, Menlo on macOS, Droid Sans Mono on Linux) at its default size (14 px, or 12 px on macOS) and line height, with the same gutter, breadcrumbs, minimap and sticky scroll. The terminal uses the same font. Sizes and colours were checked against VS Code 1.150 itself, side by side in the same window size: the panels, tabs, status bar and editor line up to the pixel.
+- **Looks like VS Code.** The page uses VS Code's Dark 2026 colours and the code editor uses VS Code's Dark+ theme, with syntax colours that match what VS Code shows for C++ in Dark+ with the C/C++ extension. The editor uses VS Code's default font for your system (Consolas on Windows, Menlo on macOS, Droid Sans Mono on Linux) at its default size (14 px, or 12 px on macOS) and line height, with the same gutter, breadcrumbs, minimap and sticky scroll. The terminal uses the same font. Sizes and colours were checked against VS Code 1.150 itself, side by side in the same window size: the panels, tabs, status bar and editor line up to the pixel.
 - **Terminal commands.** The editor's code is the file `main.cpp`. Type `help` in the terminal for a summary.
   - `g++ main.cpp -o main -O2 -Wall -Wextra -Wconversion ...` compiles with your flags. `gcc`, `c++` and `clang++` work too. Without `-std=`, it uses the standard picked next to the problem name. It compiles with the same in-browser Clang as **Run**, so:
     - GCC-only warnings (`-Wlogical-op`, `-Wduplicated-cond`) are skipped without complaint, and `-Wshift-overflow=2` becomes `-Wshift-overflow`;
@@ -292,7 +292,7 @@ Each failure says what to do instead. To add a rule, add a test there.
 | `src/ui/App.tsx` and the other components | The title bar, the draggable areas (`Workbench`, `Area`), editor tabs and breadcrumbs, the Test cases, Output and Explorer views, the status bar, and the settings and template windows |
 | `src/ui/hooks/` | `useStore`, `useEventListener`, `useModal`, `useDismiss`, `useLatest`, `useWindowSize` and `useAddCase` |
 | `src/ui/widgets/` | The Monaco editors, their theme and a C++ highlighter that colours code the way VS Code does with the C/C++ extension, and the xterm terminal |
-| `src/ui/styles.css` | VS Code's Dark 2026 colours and every size; the editor and terminal themes read their colours from it |
+| `src/ui/styles.css` | VS Code's Dark 2026 colours, the editor's Dark+ background and text colours, and every size; the editor and terminal themes read their shared colours from it |
 | `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files and precompiles `<bits/stdc++.h>`; runs before `dev` and `build` |
 | `scripts/architecture.test.ts` | Checks the architecture rules above |
 | `public/_headers` | Cloudflare rules: cross-origin isolation for every page, and a year-long cache for the compiler |
