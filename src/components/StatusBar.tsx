@@ -42,6 +42,7 @@ function Position({ tabSize, language }: { tabSize: number; language: string }) 
       <span className="status-item">Ln {line}, Col {column}{selected > 0 && ` (${selected} selected)`}</span>
       <span className="status-item">Spaces: {tabSize}</span>
       <span className="status-item">UTF-8</span>
+      <span className="status-item">LF</span>
       <span className="status-item">{language}</span>
     </>
   );

@@ -65,6 +65,7 @@ export function EditorCard({ fileName, dragging, hint, onHint, onDrop, children 
           <CppIcon />
           <span>{fileName}</span>
         </div>
+        <div className="editor-fill after-active" />
       </div>
       <Breadcrumbs fileName={fileName} />
       <div className="editor">{children}</div>

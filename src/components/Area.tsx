@@ -33,6 +33,8 @@ const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export function Area({ id, area, dragging, hint, renderView, actions, badge, onSelect, onToggle, onDragStart, onDragEnd, onHint, onDrop, onMenu }: Props) {
   const strip = id !== 'bottom' && !area.open;
+  // A side bar with one view shows a plain title, as VS Code's do; tabs appear once a second view joins it.
+  const single = id !== 'bottom' && area.open && area.views.length === 1;
   const here = hint && 'area' in hint && hint.area === id ? hint : null;
 
   const allow = (e: DragEvent) => {
@@ -73,16 +75,26 @@ export function Area({ id, area, dragging, hint, renderView, actions, badge, onS
     onMenu(view, e.clientX, e.clientY);
   };
 
+  // VS Code's connected tabs: the selected tab opens into the view, and the strip around it curves away from it.
+  const shown = area.open ? area.active : null;
+  const neighbour = (view: ViewId, other: ViewId | undefined) => view !== shown && other !== undefined && other === shown;
+
   const tab = (view: ViewId, index: number) => {
-    const selected = area.open && area.active === view;
+    const selected = view === shown;
     const marker = here && !here.body ? (here.index === index ? ' drop-before' : here.index === index + 1 && index === area.views.length - 1 ? ' drop-after' : '') : '';
+    const prev = area.views[index - 1];
+    const shape = strip ? '' : [
+      neighbour(view, area.views[index + 1]) && ' before-active',
+      neighbour(view, prev) && ' after-active',
+      !selected && prev !== undefined && prev !== shown && ' separated',
+    ].filter(Boolean).join('');
     return (
       <button
         key={view}
         type="button"
         role="tab"
         id={`tab-${view}`}
-        className={`${strip ? 'strip-tab' : 'area-tab'}${marker}${dragging === view ? ' dragged' : ''}`}
+        className={`${strip ? 'strip-tab' : 'area-tab'}${shape}${marker}${dragging === view ? ' dragged' : ''}`}
         aria-selected={selected}
         aria-controls={`view-${view}`}
         title={strip ? VIEW_TITLES[view] : undefined}
@@ -101,6 +113,8 @@ export function Area({ id, area, dragging, hint, renderView, actions, badge, onS
     );
   };
 
+  const viewActions = area.open && area.active ? actions(area.active) : null;
+
   const chevron = (
     <button
       type="button"
@@ -116,7 +130,7 @@ export function Area({ id, area, dragging, hint, renderView, actions, badge, onS
 
   return (
     <section
-      className={`area area-${id}${area.open ? '' : ' collapsed'}${strip ? ' strip' : ''}${here ? ' drop-target' : ''}`}
+      className={`area area-${id}${area.open ? '' : ' collapsed'}${strip ? ' strip' : ''}${single ? ' single' : ''}${here ? ' drop-target' : ''}`}
       aria-label={capitalize(AREA_TITLES[id])}
       data-area={id}
       onDragOver={overEnd}
@@ -132,8 +146,9 @@ export function Area({ id, area, dragging, hint, renderView, actions, badge, onS
           <div className="area-tabs" role="tablist" aria-label={`${capitalize(AREA_TITLES[id])} views`}>
             {area.views.map(tab)}
           </div>
-          <div className="area-actions">
-            {area.open && area.active && actions(area.active)}
+          <div className={`area-fill${shown !== null && area.views[area.views.length - 1] === shown ? ' after-active' : ''}`}>
+            {viewActions}
+            {viewActions && <span className="action-separator" role="separator" />}
             {chevron}
           </div>
         </header>
