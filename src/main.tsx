@@ -4,11 +4,11 @@ import { loader } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 
-import './styles.css';
+import './ui/styles.css';
 
-import App from './App';
-import { loadWorkspace } from './storage';
-import { registerTheme } from './theme';
+import App from './ui/App';
+import { loadWorkspace } from './services/storage';
+import { registerTheme } from './ui/widgets/editor-theme';
 import { DEFAULT_FONT_SIZE, MONO_FONT } from './palette';
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };

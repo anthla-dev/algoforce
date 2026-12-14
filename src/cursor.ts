@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Scope } from './symbols';
+import type { Scope } from './core/symbols';
 
 export interface CursorState {
   line: number;

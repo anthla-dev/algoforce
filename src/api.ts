@@ -1,5 +1,5 @@
-import type { Problem, RunEvent, Standard } from './types';
-import { cancelRun, startRun, subscribeRun, type RunRequest } from './judge/runner';
+import type { Problem, RunEvent, Standard } from './core/types';
+import { cancelRun, startRun, subscribeRun, type RunRequest } from './services/judge';
 
 export type { RunRequest };
 

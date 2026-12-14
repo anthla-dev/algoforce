@@ -27,7 +27,7 @@ for (const f of ['llvm.core.wasm', 'llvm.core2.wasm', 'llvm.core3.wasm', 'llvm.c
 
 const STANDARDS = ['c++20', 'c++23'];
 const PCH_FLAGS = ['-O2', '-fno-exceptions', '-I.', '-fpch-instantiate-templates', '-Xclang', '-fno-pch-timestamp'];
-const header = readFileSync(join('src', 'judge', 'stdc++.h'), 'utf8');
+const header = readFileSync(join('src', 'workers', 'stdc++.h'), 'utf8');
 const pchName = (std) => {
   const hash = createHash('sha256').update([version, std, ...PCH_FLAGS, header].join('\0')).digest('hex').slice(0, 16);
   return `stdc++-${std}-${hash}.pch`;

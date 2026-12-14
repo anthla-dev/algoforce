@@ -1,0 +1,65 @@
+import { SOURCE, isCppFile } from './gpp';
+import { MAX_FILES } from './files';
+import { hasFile, isFileName } from './command';
+
+export interface EditorTabs {
+  open: string[];
+  active: string;
+}
+
+const KEY = 'algoforce.tabs';
+
+export const isCpp = (name: string) => name === SOURCE || isCppFile(name);
+
+export function loadTabs(): EditorTabs {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<EditorTabs> | null;
+    const open = Array.isArray(saved?.open) ? [...new Set(saved.open.filter((n): n is string => typeof n === 'string' && isFileName(n) && n !== SOURCE))] : [];
+    const active = typeof saved?.active === 'string' && open.includes(saved.active) ? saved.active : SOURCE;
+    return { open, active };
+  } catch {
+    return { open: [], active: SOURCE };
+  }
+}
+
+export function saveTabs(tabs: EditorTabs) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(tabs));
+  } catch {}
+}
+
+export function visibleTabs(tabs: EditorTabs, files: Record<string, string>): EditorTabs {
+  const open = tabs.open.filter((n) => hasFile(files, n));
+  return { open, active: open.includes(tabs.active) ? tabs.active : SOURCE };
+}
+
+export function openTab(tabs: EditorTabs, name: string): EditorTabs {
+  return { open: name === SOURCE || tabs.open.includes(name) ? tabs.open : [...tabs.open, name], active: name };
+}
+
+export function closeTab(tabs: EditorTabs, name: string): EditorTabs {
+  const i = tabs.open.indexOf(name);
+  if (i < 0) return tabs;
+  const open = tabs.open.filter((n) => n !== name);
+  const active = tabs.active === name ? open[i - 1] ?? open[i] ?? SOURCE : tabs.active;
+  return { open, active };
+}
+
+export const renameTab = (tabs: EditorTabs, from: string, to: string): EditorTabs => ({
+  open: tabs.open.map((n) => (n === from ? to : n)),
+  active: tabs.active === from ? to : tabs.active,
+});
+
+export function nextInputName(files: Record<string, string>): string {
+  for (let k = 1; ; k++) if (!hasFile(files, `in${k}`)) return `in${k}`;
+}
+
+export function nameProblem(name: string, files: Record<string, string>, current?: string): string | null {
+  if (!name) return 'Type a name';
+  if (name === current) return null;
+  if (name === SOURCE) return 'main.cpp is the solution';
+  if (!isFileName(name)) return 'Use letters, digits, dots, dashes and underscores';
+  if (hasFile(files, name)) return `${name} already exists`;
+  if (current === undefined && Object.keys(files).length >= MAX_FILES) return `A problem can have at most ${MAX_FILES} files`;
+  return null;
+}
