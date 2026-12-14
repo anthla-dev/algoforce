@@ -1,9 +1,40 @@
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
-import { TERMINAL_THEME } from '../../palette';
 import { MONO_FONT } from '../../services/platform';
 import { Shell } from '../../services/shell';
 import type { Workspace } from '../../services/workspace';
+import { cssColor } from './css';
+
+const ANSI = {
+  black: '#000000',
+  red: '#CD3131',
+  green: '#0DBC79',
+  yellow: '#E5E510',
+  blue: '#2472C8',
+  magenta: '#BC3FBC',
+  cyan: '#11A8CD',
+  white: '#E5E5E5',
+  brightBlack: '#666666',
+  brightRed: '#F14C4C',
+  brightGreen: '#23D18B',
+  brightYellow: '#F5F543',
+  brightBlue: '#3B8EEA',
+  brightMagenta: '#D670D6',
+  brightCyan: '#29B8DB',
+  brightWhite: '#E5E5E5',
+};
+
+const terminalTheme = () => ({
+  background: cssColor('--window'),
+  foreground: '#CCCCCC',
+  cursor: cssColor('--fg'),
+  cursorAccent: cssColor('--window'),
+  selectionBackground: '#3994BC33',
+  scrollbarSliderBackground: cssColor('--scrollbar'),
+  scrollbarSliderHoverBackground: cssColor('--scrollbar-hover'),
+  scrollbarSliderActiveBackground: cssColor('--scrollbar-active'),
+  ...ANSI,
+});
 
 let host: HTMLDivElement | null = null;
 let term: Terminal | null = null;
@@ -64,7 +95,7 @@ export function start(workspace: Workspace): Promise<void> {
       minimumContrastRatio: 4.5,
       convertEol: true,
       scrollback: 5000,
-      theme: TERMINAL_THEME,
+      theme: terminalTheme(),
       linkHandler: { activate: (_e, uri) => openWebLink(uri), allowNonHttpProtocols: false },
     });
     fitAddon = new FitAddon();

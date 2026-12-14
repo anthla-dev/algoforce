@@ -27,7 +27,7 @@ export interface TestCase {
   expected: string | null;
 }
 
-export interface ProblemSettings {
+interface ProblemSettings {
   timeLimitMs: number;
   memoryLimitMb: number;
   checker: Checker;
@@ -43,7 +43,7 @@ export interface Problem extends ProblemSettings {
 }
 
 export const DEFAULT_SETTINGS: ProblemSettings = { timeLimitMs: 2000, memoryLimitMb: 256, checker: 'tokens', eps: 1e-6 };
-export const DEFAULT_STANDARD: Standard = 'c++23';
+const DEFAULT_STANDARD: Standard = 'c++23';
 
 const SETTING_KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof ProblemSettings)[];
 

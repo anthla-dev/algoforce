@@ -1,11 +1,11 @@
 import type { DiffRow, DiffWindow } from './run';
-import { normalize } from './checkers';
+import { normalizeNewlines } from './checkers';
 
 const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1)}…`);
 
 export function diffWindow(expected: string, actual: string, expLine: number | null, actLine: number | null,
   context = 6, maxLen = 240): DiffWindow {
-  const el = normalize(expected).split('\n'), al = normalize(actual).split('\n');
+  const el = normalizeNewlines(expected).split('\n'), al = normalizeNewlines(actual).split('\n');
   if (el.length && el[el.length - 1] === '') el.pop();
   if (al.length && al[al.length - 1] === '') al.pop();
   const e0 = expLine ?? actLine ?? 0, a0 = actLine ?? e0;

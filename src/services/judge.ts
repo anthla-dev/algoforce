@@ -8,7 +8,7 @@ import { clangArgs } from '../core/toolchain';
 import { isFailure, overallVerdict, type Verdict } from '../core/verdicts';
 import { compile } from './compiler';
 
-export type RunRequest = Pick<Problem, 'std' | 'source' | 'tests' | 'timeLimitMs' | 'memoryLimitMb' | 'checker' | 'eps'>;
+type RunRequest = Pick<Problem, 'std' | 'source' | 'tests' | 'timeLimitMs' | 'memoryLimitMb' | 'checker' | 'eps'>;
 
 export interface RunHandle {
   cancel: () => void;

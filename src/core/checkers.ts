@@ -6,7 +6,7 @@ const ok = (message: string): CheckResult => ({ ok: true, message, expectedLine:
 const fail = (message: string, expectedLine: number | null, actualLine: number | null): CheckResult =>
   ({ ok: false, message, expectedLine, actualLine });
 
-export const normalize = (t: string) => t.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+export const normalizeNewlines = (t: string) => t.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 const short = (s: string, n = 60) => (s.length <= n ? s : `${s.slice(0, n - 1)}…`);
 const g3 = (x: number) => (Number.isFinite(x) ? String(Number(x.toPrecision(3))) : String(x));
 const words = (s: string) => s.split(/[ \t\n\r\f\v]+/).filter(Boolean).join(' ');
@@ -78,8 +78,8 @@ function checkLines(expected: string, actual: string, strip: boolean): CheckResu
 }
 
 export function check(mode: Checker, expected: string, actual: string, eps = 1e-6): CheckResult {
-  expected = normalize(expected);
-  actual = normalize(actual);
+  expected = normalizeNewlines(expected);
+  actual = normalizeNewlines(actual);
   if (mode === 'tokens' || mode === 'tokens_ci' || mode === 'float') return checkTokens(expected, actual, mode, eps);
   if (mode === 'lines') return checkLines(expected, actual, true);
   if (expected === actual) return ok('outputs are identical');

@@ -1,6 +1,6 @@
 import { SOURCE, hasFile, isFileName, type Files } from './files';
 
-export interface EditorTabs {
+interface EditorTabs {
   open: string[];
   active: string;
 }

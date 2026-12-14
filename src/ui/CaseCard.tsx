@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
 import { formatBytes, formatMemory, formatTime } from '../core/format';
-import { LIMITS } from '../core/limits';
+import { LIMITS, MB } from '../core/limits';
 import type { TestCase } from '../core/problem';
 import type { CaseState } from '../core/run';
 import { VERDICT_LABELS, isFailure, verdictTone } from '../core/verdicts';
@@ -24,8 +24,8 @@ function rowsFor(text: string | null) {
 }
 
 function SizeNote({ text }: { text: string }) {
-  if (text.length < 1024 * 1024) return null;
-  const mb = (text.length / 1048576).toFixed(1);
+  if (text.length < MB) return null;
+  const mb = (text.length / MB).toFixed(1);
   return (
     <span className={`size-note${text.length >= LIMITS.caseChars ? ' full' : ''}`} role="status">
       {text.length >= LIMITS.caseChars ? `${mb} MB, the most a case can hold; the rest of the paste was left out` : `${mb} MB`}

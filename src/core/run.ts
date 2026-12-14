@@ -41,7 +41,7 @@ export interface CompileResult {
   diagnostics: Diagnostic[];
 }
 
-export interface RunSummary {
+interface RunSummary {
   verdict: Verdict;
   passed: number;
   total: number;
@@ -62,7 +62,7 @@ export type CaseState =
   | { status: 'running' }
   | { status: 'done'; result: CaseResult };
 
-export type RunPhase = 'idle' | 'compiling' | 'running' | 'done';
+type RunPhase = 'idle' | 'compiling' | 'running' | 'done';
 
 export type RunScope = 'all' | 'failing' | { caseId: string };
 

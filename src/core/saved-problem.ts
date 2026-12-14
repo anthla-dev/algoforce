@@ -2,7 +2,7 @@ import { isFileName, type Files } from './files';
 import { LIMITS, clamp } from './limits';
 import { isChecker, isStandard, newCaseId, type Problem, type TestCase } from './problem';
 
-export const SAVE_FORMAT = 1;
+const SAVE_FORMAT = 1;
 
 export interface SavedRecord {
   format: number;

@@ -1,7 +1,7 @@
 import { SOURCE } from '../core/files';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
 
-export interface Compiled {
+interface Compiled {
   ok: boolean;
   wasm: Uint8Array | null;
   log: string;
@@ -10,7 +10,7 @@ export interface Compiled {
   cached: boolean;
 }
 
-export interface CompileJob {
+interface CompileJob {
   result: Promise<Compiled>;
   cancel: () => void;
 }

@@ -51,11 +51,11 @@ const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
 const red = (s: string) => `\x1b[31m${s}\x1b[0m`;
 
 const HELP = [
-  'Compile the editor\'s code (it is main.cpp) with your usual flags:',
-  '  g++ main.cpp -o main -O2 -Wall -Wextra -Wconversion -D_GLIBCXX_DEBUG',
+  `Compile the editor's code (it is ${SOURCE}) with your usual flags:`,
+  `  g++ ${SOURCE} -o main -O2 -Wall -Wextra -Wconversion -D_GLIBCXX_DEBUG`,
   'Run it and type the input; Ctrl+D ends the input, Ctrl+C stops the program:',
   '  ./main',
-  'Keep a test in a file: click + beside main.cpp (or type code in1), paste the input there, then run on it:',
+  `Keep a test in a file: click + beside ${SOURCE} (or type code in1), paste the input there, then run on it:`,
   '  ./main < in1        ./main < in1 > out1',
   'Other .cpp files compile the same way, such as a brute force: g++ brute.cpp -o brute',
   'Also: ls, cat FILE, code FILE (opens it in the editor), echo TEXT > FILE, rm FILE, time ./main < in1, clear.',

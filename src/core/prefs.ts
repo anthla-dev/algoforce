@@ -1,6 +1,6 @@
 import { LIMITS } from './limits';
 
-export type TabSize = 2 | 4;
+type TabSize = 2 | 4;
 
 export interface EditorPrefs {
   autocomplete: boolean;

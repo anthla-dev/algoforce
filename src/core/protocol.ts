@@ -2,7 +2,7 @@ import type { CheckResult } from './checkers';
 import type { Checker } from './problem';
 import type { DiffWindow } from './run';
 
-export type TrapKind = 'OLE' | 'STACK_OVERFLOW' | 'STACK' | 'SIGSEGV' | 'SIGFPE' | 'SIGABRT' | 'ERROR';
+type TrapKind = 'OLE' | 'STACK_OVERFLOW' | 'STACK' | 'SIGSEGV' | 'SIGFPE' | 'SIGABRT' | 'ERROR';
 
 export interface Trap {
   kind: TrapKind;

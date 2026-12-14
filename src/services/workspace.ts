@@ -29,12 +29,12 @@ export interface CursorState {
   scopes: Scope[];
 }
 
-export interface EditorRequests {
+interface EditorRequests {
   reveal: Reveal | null;
   focus: number;
 }
 
-export type TerminalBridge = Omit<ShellHost, 'write' | 'cols' | 'clearScreen'>;
+type TerminalBridge = Omit<ShellHost, 'write' | 'cols' | 'clearScreen'>;
 
 export const DEFAULT_PREFS = defaultPrefs(DEFAULT_FONT_SIZE);
 

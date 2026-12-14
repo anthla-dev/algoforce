@@ -1,5 +1,7 @@
 :root {
   --editor: #121314;
+  --editor-fg: #bbbebf;
+  --line-number: #858889;
   --window: #191a1b;
   --widget: #202122;
   --line: #242526;
@@ -24,6 +26,9 @@
   --error: #f48771;
   --warning: #cca700;
   --drop: #3994bc26;
+  --scrollbar: #a8a9aa85;
+  --scrollbar-hover: #a8a9aa90;
+  --scrollbar-active: #a8a9aa9c;
 
   --v-ac: #73c991;
   --v-wa: #f14c4c;
@@ -44,7 +49,7 @@
   color-scheme: dark;
 }
 
-* { box-sizing: border-box; scrollbar-color: #a8a9aa85 transparent; scrollbar-width: thin; }
+* { box-sizing: border-box; scrollbar-color: var(--scrollbar) transparent; scrollbar-width: thin; }
 html, body, #root { height: 100%; margin: 0; }
 body {
   background: var(--window);
@@ -363,7 +368,7 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-s
 .area.collapsed .area-tab, .area.collapsed .area-fill { border-bottom-color: transparent; }
 .area.single .area-tab, .area.single .area-fill { background: none; border-color: transparent; }
 .area.single .area-tab { padding: 0 12px; color: var(--fg); cursor: grab; }
-.action-separator { width: 9px; height: 16px; margin: 3px -4px 0 0; background: linear-gradient(#555555, #555555) center / 1px 100% no-repeat; }
+.action-separator { width: 9px; height: 16px; margin: 3px -4px 0 0; padding: 0 4px; background: #555555 content-box; }
 .area-tab.dragged, .strip-tab.dragged { opacity: 0.4; }
 .area-tab.drop-before::before, .area-tab.drop-after::before {
   content: '';

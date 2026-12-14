@@ -1,6 +1,6 @@
 import * as monaco from 'monaco-editor';
 import { conf, language } from 'monaco-editor/languages/definitions/cpp/cpp.js';
-import { DARK_2026 as C } from '../../palette';
+import { cssColor } from './css';
 
 export const EDITOR_THEME = 'algoforce-dark-2026';
 export const CPP = 'algoforce-cpp';
@@ -77,6 +77,12 @@ function vscodeLike(lang: typeof language): typeof language {
 }
 
 export function registerTheme() {
+  const editor = cssColor('--editor');
+  const editorFg = cssColor('--editor-fg');
+  const widget = cssColor('--widget');
+  const border = cssColor('--border');
+  const fg = cssColor('--fg');
+  const focus = cssColor('--focus');
   monaco.languages.register({ id: CPP, aliases: ['C++'] });
   monaco.languages.setLanguageConfiguration(CPP, conf);
   monaco.languages.setMonarchTokensProvider(CPP, vscodeLike(language));
@@ -112,19 +118,19 @@ export function registerTheme() {
       { token: 'annotation', foreground: COLOR.func },
     ],
     colors: {
-      'editor.background': C.editor,
-      'editor.foreground': C.editorForeground,
-      'editorGutter.background': C.editor,
-      'editorLineNumber.foreground': C.lineNumber,
-      'editorLineNumber.activeForeground': C.editorForeground,
-      'editor.lineHighlightBackground': C.lineHighlight,
+      'editor.background': editor,
+      'editor.foreground': editorFg,
+      'editorGutter.background': editor,
+      'editorLineNumber.foreground': cssColor('--line-number'),
+      'editorLineNumber.activeForeground': editorFg,
+      'editor.lineHighlightBackground': cssColor('--line'),
       'editor.lineHighlightBorder': '#00000000',
-      'editor.selectionBackground': C.selection,
+      'editor.selectionBackground': cssColor('--selection'),
       'editor.inactiveSelectionBackground': '#27678260',
       'editor.selectionHighlightBackground': '#27678260',
       'editor.wordHighlightBackground': '#27678250',
       'editor.findMatchHighlightBackground': '#27678280',
-      'editorCursor.foreground': C.cursor,
+      'editorCursor.foreground': editorFg,
       'editorIndentGuide.background1': '#8384854D',
       'editorIndentGuide.activeBackground1': '#838485',
       'editorWhitespace.foreground': '#8C8C8C4D',
@@ -132,37 +138,37 @@ export function registerTheme() {
       'editorBracketHighlight.foreground2': '#DA70D6',
       'editorBracketHighlight.foreground3': '#179FFF',
       'editorBracketMatch.background': '#3994BC55',
-      'editorBracketMatch.border': C.border,
-      'editorOverviewRuler.border': C.border,
+      'editorBracketMatch.border': border,
+      'editorOverviewRuler.border': border,
       'editorError.foreground': '#F14C4C',
       'editorWarning.foreground': '#CCA700',
-      'editorStickyScroll.background': C.editor,
-      'editorStickyScrollHover.background': C.widget,
-      'editorStickyScroll.border': C.border,
-      'editorWidget.background': C.widget,
-      'editorWidget.border': C.border,
-      'editorSuggestWidget.background': C.widget,
-      'editorSuggestWidget.border': C.border,
+      'editorStickyScroll.background': editor,
+      'editorStickyScrollHover.background': widget,
+      'editorStickyScroll.border': border,
+      'editorWidget.background': widget,
+      'editorWidget.border': border,
+      'editorSuggestWidget.background': widget,
+      'editorSuggestWidget.border': border,
       'editorSuggestWidget.selectedBackground': '#FFFFFF26',
-      'editorSuggestWidget.highlightForeground': C.foreground,
-      'editorSuggestWidget.focusHighlightForeground': C.foreground,
-      'editorHoverWidget.background': C.widget,
-      'editorHoverWidget.border': C.border,
-      'list.hoverBackground': '#FFFFFF14',
-      'list.activeSelectionBackground': '#FFFFFF22',
-      'list.activeSelectionForeground': '#EDEDED',
+      'editorSuggestWidget.highlightForeground': fg,
+      'editorSuggestWidget.focusHighlightForeground': fg,
+      'editorHoverWidget.background': widget,
+      'editorHoverWidget.border': border,
+      'list.hoverBackground': cssColor('--hover'),
+      'list.activeSelectionBackground': cssColor('--active'),
+      'list.activeSelectionForeground': cssColor('--fg-active'),
       'list.inactiveSelectionBackground': '#2C2D2E',
-      'list.highlightForeground': '#48A0C7',
-      'list.focusOutline': C.focus,
-      'input.background': C.window,
-      'input.border': C.inputBorder,
+      'list.highlightForeground': cssColor('--link'),
+      'list.focusOutline': focus,
+      'input.background': cssColor('--window'),
+      'input.border': cssColor('--input-border'),
       'input.placeholderForeground': '#555555',
-      focusBorder: C.focus,
+      focusBorder: focus,
       'scrollbar.shadow': '#00000000',
       'widget.shadow': '#00000000',
-      'scrollbarSlider.background': C.scrollbar,
-      'scrollbarSlider.hoverBackground': C.scrollbarHover,
-      'scrollbarSlider.activeBackground': C.scrollbarActive,
+      'scrollbarSlider.background': cssColor('--scrollbar'),
+      'scrollbarSlider.hoverBackground': cssColor('--scrollbar-hover'),
+      'scrollbarSlider.activeBackground': cssColor('--scrollbar-active'),
     },
   });
 }
