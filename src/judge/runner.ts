@@ -62,15 +62,15 @@ async function sha256(text: string) {
 
 let compileQueue: Promise<unknown> = Promise.resolve();
 
-function compileArgs(ctl: Control, source: string, args: string[]): Promise<Compiled> {
-  const task = compileQueue.then(() => compileNow(ctl, source, args));
+function compileArgs(ctl: Control, source: string, args: string[], name = 'main.cpp'): Promise<Compiled> {
+  const task = compileQueue.then(() => compileNow(ctl, source, args, name));
   compileQueue = task.catch(() => undefined);
   return task;
 }
 
-async function compileNow(ctl: Control, source: string, args: string[]): Promise<Compiled> {
+async function compileNow(ctl: Control, source: string, args: string[], name: string): Promise<Compiled> {
   if (ctl.cancelled) return { ok: false, log: '', ms: 0, reason: 'cancelled' };
-  const key = await sha256(`${__CLANG_VERSION__}\0${args.join('\0')}\0${source}`);
+  const key = await sha256(`${__CLANG_VERSION__}\0${name}\0${args.join('\0')}\0${source}`);
   const hit = wasmCache.get(key);
   if (hit) return { ok: true, wasm: hit, log: '', ms: 0, cached: true };
   const w = (compiler ??= newCompiler());
@@ -93,7 +93,7 @@ async function compileNow(ctl: Control, source: string, args: string[]): Promise
     ctl.abort = () => done({ ok: false, log: '', ms: 0, reason: 'cancelled' });
     w.addEventListener('message', onMsg);
     w.addEventListener('error', onErr);
-    w.postMessage({ id, source, args });
+    w.postMessage({ id, source, args, name });
   });
   if (res.ok && res.wasm) {
     wasmCache.set(key, res.wasm.slice());
@@ -246,10 +246,10 @@ export function subscribeRun(id: string, onEvent: (e: RunEvent) => void): () => 
   return () => run.listeners.delete(onEvent);
 }
 
-export function compileProgram(source: string, args: string[]) {
+export function compileProgram(source: string, args: string[], name = 'main.cpp') {
   const ctl: Control = { cancelled: false, abort: null };
   return {
-    result: compileArgs(ctl, source, args),
+    result: compileArgs(ctl, source, args, name),
     cancel: () => {
       ctl.cancelled = true;
       ctl.abort?.();

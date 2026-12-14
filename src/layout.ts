@@ -1,4 +1,4 @@
-export type ViewId = 'cases' | 'output' | 'terminal';
+export type ViewId = 'files' | 'cases' | 'output' | 'terminal';
 export type AreaId = 'left' | 'right' | 'bottom';
 
 export interface Area {
@@ -10,10 +10,10 @@ export interface Area {
 
 export type Layout = Record<AreaId, Area>;
 
-export const VIEWS: ViewId[] = ['cases', 'output', 'terminal'];
+export const VIEWS: ViewId[] = ['files', 'cases', 'output', 'terminal'];
 export const AREAS: AreaId[] = ['left', 'right', 'bottom'];
 
-export const VIEW_TITLES: Record<ViewId, string> = { cases: 'Test cases', output: 'Output', terminal: 'Terminal' };
+export const VIEW_TITLES: Record<ViewId, string> = { files: 'Explorer', cases: 'Test cases', output: 'Output', terminal: 'Terminal' };
 export const AREA_TITLES: Record<AreaId, string> = { left: 'left side bar', right: 'right side bar', bottom: 'bottom panel' };
 
 export const SIDE_MIN = 220;
@@ -30,13 +30,14 @@ const defaultSideWidth = () =>
 
 export function defaultLayout(): Layout {
   return {
-    left: { views: [], active: null, open: true, size: 300 },
+    // The Explorer starts folded on the left, where its icon sits like VS Code's activity bar.
+    left: { views: ['files'], active: 'files', open: false, size: 300 },
     right: { views: ['cases'], active: 'cases', open: true, size: defaultSideWidth() },
     bottom: { views: ['output', 'terminal'], active: 'terminal', open: true, size: 240 },
   };
 }
 
-const HOME: Record<ViewId, AreaId> = { cases: 'right', output: 'bottom', terminal: 'bottom' };
+const HOME: Record<ViewId, AreaId> = { files: 'left', cases: 'right', output: 'bottom', terminal: 'bottom' };
 
 const isView = (v: unknown): v is ViewId => VIEWS.includes(v as ViewId);
 
@@ -60,6 +61,9 @@ export function normalize(saved: unknown): Layout {
   for (const v of VIEWS) {
     if (seen.has(v)) continue;
     const area = out[HOME[v]];
+    // A view that wasn't saved (one added since) shouldn't pop open an area the user had left empty.
+    const savedArea = raw[HOME[v]] as { views?: unknown } | undefined;
+    if (!area.views.length && Array.isArray(savedArea?.views)) area.open = false;
     area.views.push(v);
     area.active ??= v;
   }

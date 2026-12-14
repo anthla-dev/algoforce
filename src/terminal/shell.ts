@@ -14,6 +14,7 @@ export interface ShellHost {
   memoryMb: () => number;
   files: () => Record<string, string>;
   setFile: (name: string, text: string | null) => void;
+  openFile: (name: string) => void;
 }
 
 interface Program {
@@ -42,7 +43,7 @@ const HISTORY_KEY = 'algoforce.history';
 const HISTORY_MAX = 200;
 const TERMINAL_CAP = 2 * 1024 * 1024;
 const OUTPUT_LIMIT = 64 * 1024 * 1024;
-const BUILTINS = ['cat', 'cd', 'clear', 'echo', 'help', 'ls', 'rm', 'time'];
+const BUILTINS = ['cat', 'cd', 'clear', 'code', 'echo', 'help', 'ls', 'rm', 'time'];
 
 const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
 const red = (s: string) => `\x1b[31m${s}\x1b[0m`;
@@ -52,10 +53,11 @@ const HELP = [
   '  g++ main.cpp -o main -O2 -Wall -Wextra -Wconversion -D_GLIBCXX_DEBUG',
   'Run it and type the input; Ctrl+D ends the input, Ctrl+C stops the program:',
   '  ./main',
-  'Make an input file (paste, then Ctrl+D) and run on it, optionally saving the output:',
-  '  cat > in1        ./main < in1        ./main < in1 > out1',
-  'Also: ls, cat FILE, echo TEXT > FILE, rm FILE, time ./main < in1, clear.',
-  'Join commands with && or ;. Files you make are saved with the problem.',
+  'Keep a test in a file: click + beside main.cpp (or type code in1), paste the input there, then run on it:',
+  '  ./main < in1        ./main < in1 > out1',
+  'Other .cpp files compile the same way, such as a brute force: g++ brute.cpp -o brute',
+  'Also: ls, cat FILE, code FILE (opens it in the editor), echo TEXT > FILE, rm FILE, time ./main < in1, clear.',
+  'Join commands with && or ;. Ctrl+V pastes, Ctrl+C copies what you select. Files are saved with the problem.',
   '',
 ].join('\n');
 
@@ -546,6 +548,35 @@ export class Shell {
         }
         return status;
       }
+      case 'code': {
+        if (!args.length) return this.fail('code: name a file to open, like code in1');
+        let status = 0;
+        for (const a of args) {
+          const name = a.replace(/^\.\//, '');
+          if (name === SOURCE) {
+            this.host.openFile(name);
+            continue;
+          }
+          if (!isFileName(name)) {
+            status = this.fail(`code: ${a}: can't create a file with that name`);
+            continue;
+          }
+          if (this.programs.has(name)) {
+            status = this.fail(`code: ${a} is a compiled program, not a text file`);
+            continue;
+          }
+          const files = this.host.files();
+          if (!(name in files)) {
+            if (Object.keys(files).length >= MAX_FILES) {
+              status = this.fail(`code: ${name}: too many files (at most ${MAX_FILES}); rm some first`);
+              continue;
+            }
+            this.host.setFile(name, '');
+          }
+          this.host.openFile(name);
+        }
+        return status;
+      }
       case 'time': {
         if (!args.length) return 0;
         this.lastRun = null;
@@ -566,7 +597,11 @@ export class Shell {
     const plain = name.replace(/^\.\//, '');
     if (plain === SOURCE || plain in this.host.files()) return this.fail(`algoforce: ${name}: Permission denied`, 126);
     if (name.startsWith('./')) return this.fail(`algoforce: ${name}: No such file or directory`, 127);
-    return this.fail(`${name}: command not found${this.history.length < 3 ? ' (type help to see the commands)' : ''}`, 127);
+    const compiled = [...this.programs.keys()];
+    const hint = compiled.length
+      ? ` (your compiled program${compiled.length > 1 ? 's are' : ' is'} ${compiled.map((n) => `./${n}`).join(', ')})`
+      : this.history.length < 3 ? ' (type help to see the commands)' : '';
+    return this.fail(`${name}: command not found${hint}`, 127);
   }
 
   private findProgram(name: string): Program | null {
@@ -593,11 +628,11 @@ export class Shell {
 
   private async compile(name: string, args: string[]): Promise<number> {
     const memoryMb = this.host.memoryMb();
-    const plan = planCompile(name, args, { memoryMb, std: this.host.std() });
+    const plan = planCompile(name, args, { memoryMb, std: this.host.std(), files: Object.keys(this.host.files()) });
     if ('error' in plan) return this.fail(plan.error);
     for (const note of plan.notes) this.out(`${dim(`${name}: note: ${note}`)}\n`);
-    this.host.write(dim('compiling…'));
-    const job = compileProgram(this.host.source(), plan.args);
+    this.host.write(dim(`compiling ${plan.source}…`));
+    const job = compileProgram(this.readFile(plan.source) ?? '', plan.args, plan.source);
     this.interrupt = job.cancel;
     const res = await job.result;
     this.interrupt = null;

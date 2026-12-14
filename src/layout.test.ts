@@ -2,16 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { areaOf, defaultLayout, isVisible, moveView, normalize, reveal } from './layout';
 
 describe('layout', () => {
-  it('puts test cases on the right and output with the terminal at the bottom by default', () => {
+  it('puts test cases on the right, output with the terminal at the bottom, and a folded Explorer on the left', () => {
     const l = defaultLayout();
     expect(l.right.views).toEqual(['cases']);
     expect(l.bottom.views).toEqual(['output', 'terminal']);
-    expect(l.left.views).toEqual([]);
+    expect(l.left).toMatchObject({ views: ['files'], open: false });
+  });
+
+  it('adds the Explorer to layouts saved before it existed without opening an empty side bar', () => {
+    const l = normalize({
+      left: { views: [], active: null, open: true, size: 300 },
+      right: { views: ['cases'], active: 'cases', open: true, size: 500 },
+      bottom: { views: ['output', 'terminal'], active: 'terminal', open: true, size: 240 },
+    });
+    expect(l.left).toMatchObject({ views: ['files'], active: 'files', open: false });
+    expect(l.right.open).toBe(true);
   });
 
   it('moves a view to another area, opens it there and selects the next tab where it left', () => {
     const l = moveView({ ...defaultLayout(), bottom: { ...defaultLayout().bottom, active: 'output' } }, 'output', 'left');
-    expect(l.left).toMatchObject({ views: ['output'], active: 'output', open: true });
+    expect(l.left).toMatchObject({ views: ['files', 'output'], active: 'output', open: true });
     expect(l.bottom).toMatchObject({ views: ['terminal'], active: 'terminal' });
   });
 
@@ -53,7 +63,7 @@ describe('layout', () => {
       right: { views: ['terminal'], size: 400 },
       bottom: 'broken',
     });
-    expect(l.left).toMatchObject({ views: ['terminal'], active: 'terminal', open: false });
+    expect(l.left).toMatchObject({ views: ['terminal', 'files'], active: 'terminal', open: false });
     expect(l.left.size).toBe(defaultLayout().left.size);
     expect(l.right).toMatchObject({ views: ['cases'], active: 'cases', size: 400 });
     expect(l.bottom).toMatchObject({ views: ['output'], active: 'output', open: true });

@@ -4,7 +4,7 @@ import {
   areaOf, moveView, setArea, type AreaId, type Layout, type ViewId,
 } from '../layout';
 import { Area, type DropHint } from './Area';
-import { EditorCard } from './EditorCard';
+import { EditorCard, type EditorTabsProps } from './EditorCard';
 
 interface Props {
   layout: Layout;
@@ -14,7 +14,7 @@ interface Props {
   renderView: (view: ViewId, visible: boolean) => ReactNode;
   actions: (view: ViewId) => ReactNode;
   badge: (view: ViewId) => ReactNode;
-  fileName: string;
+  editorTabs: EditorTabsProps;
   editor: ReactNode;
 }
 
@@ -41,7 +41,7 @@ interface Menu {
   y: number;
 }
 
-export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderView, actions, badge, fileName, editor }: Props) {
+export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderView, actions, badge, editorTabs, editor }: Props) {
   const [dragging, setDragging] = useState<ViewId | null>(null);
   const [hint, setHintState] = useState<DropHint>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -197,7 +197,7 @@ export function Workbench({ layout, onLayout, onResetLayout, onShowView, renderV
       {area('left')}
       {sash('left')}
       <div className="center" style={{ gridTemplateRows: `minmax(0, 1fr) ${bottomHeight ? GAP : 0}px ${bottomHeight}px` }}>
-        <EditorCard fileName={fileName} dragging={dragging} hint={hint} onHint={setHint} onDrop={drop}>
+        <EditorCard editorTabs={editorTabs} dragging={dragging} hint={hint} onHint={setHint} onDrop={drop}>
           {editor}
         </EditorCard>
         {sash('bottom')}

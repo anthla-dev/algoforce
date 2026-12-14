@@ -19,6 +19,25 @@ export function getHost(): HTMLDivElement {
   return host;
 }
 
+// Copy and paste the way VS Code's terminal does on Windows and Linux. xterm.js would otherwise send Ctrl+V and Ctrl+C
+// to the program as control characters. Returning false lets the browser copy or paste, and xterm.js picks that up.
+function clipboardKeys(t: Terminal, e: KeyboardEvent): boolean {
+  if (e.ctrlKey && e.code === 'Backquote') return false;
+  const ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
+  if (ctrl && e.code === 'KeyV') return false;
+  if (e.shiftKey && !e.ctrlKey && e.code === 'Insert') return false;
+  if (ctrl && !e.shiftKey && (e.code === 'KeyC' || e.code === 'Insert') && t.hasSelection()) return false;
+  if (ctrl && e.shiftKey && e.code === 'KeyC') {
+    // Chrome opens its developer tools on Ctrl+Shift+C, so copy by hand instead.
+    if (e.type === 'keydown') {
+      e.preventDefault();
+      if (t.hasSelection()) void navigator.clipboard?.writeText(t.getSelection()).catch(() => undefined);
+    }
+    return false;
+  }
+  return true;
+}
+
 export function start(bridge: Bridge, fontSize: number): Promise<void> {
   starting ??= (async () => {
     const [{ Terminal }, { FitAddon }] = await Promise.all([
@@ -41,7 +60,7 @@ export function start(bridge: Bridge, fontSize: number): Promise<void> {
     });
     fitAddon = new FitAddon();
     t.loadAddon(fitAddon);
-    t.attachCustomKeyEventHandler((e) => !(e.ctrlKey && e.code === 'Backquote'));
+    t.attachCustomKeyEventHandler((e) => clipboardKeys(t, e));
     t.open(getHost());
     term = t;
     fit();

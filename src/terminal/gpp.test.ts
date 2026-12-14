@@ -37,6 +37,17 @@ describe('planCompile', () => {
     expect(plan.output).toBe('prog');
   });
 
+  it('compiles other .cpp files the problem has, one at a time', () => {
+    const files = { ...opts, files: ['brute.cpp', 'in1'] };
+    const plan = planCompile('g++', ['brute.cpp', '-o', 'brute'], files);
+    if ('error' in plan) throw new Error(plan.error);
+    expect(plan.source).toBe('brute.cpp');
+    expect(plan.args.slice(0, 2)).toEqual(['clang++', 'brute.cpp']);
+    expect(planCompile('g++', ['in1'], files)).toEqual({ error: 'g++: error: in1: not a C++ file (name C++ files .cpp)' });
+    expect(planCompile('g++', ['main.cpp', 'brute.cpp'], files)).toEqual({ error: 'g++: error: compile one .cpp file at a time' });
+    expect(planCompile('g++', ['main.cpp', '-o', 'brute.cpp'], files)).toEqual({ error: "g++: error: can't write the program to 'brute.cpp'" });
+  });
+
   it('explains mistakes', () => {
     expect(planCompile('g++', ['sol.cpp'], opts)).toEqual({ error: "g++: error: sol.cpp: No such file or directory (the editor's code is main.cpp)" });
     expect(planCompile('g++', ['-O2'], opts)).toEqual({ error: "g++: fatal error: no input files (the editor's code is main.cpp)" });

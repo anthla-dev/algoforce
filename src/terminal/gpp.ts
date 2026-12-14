@@ -5,7 +5,11 @@ import { isFileName } from './parse';
 export const SOURCE = 'main.cpp';
 export const COMPILERS = ['g++', 'c++', 'gcc', 'clang++'];
 
+/** Files the terminal can compile besides the editor's main.cpp, such as a brute force solution in brute.cpp. */
+export const isCppFile = (name: string) => /\.(cpp|cc|cxx|c\+\+)$/i.test(name);
+
 export interface CompilePlan {
+  source: string;
   args: string[];
   output: string;
   notes: string[];
@@ -17,11 +21,17 @@ const DROP = /^(-static|-pipe|-s|-l.*|-fexceptions|-fno-sanitize-recover.*|-fsan
 const TAKES_VALUE = new Set(['-D', '-U', '-I', '-include', '-isystem']);
 const NOT_A_PROGRAM = /^-(c|S|E|M|MM|MD|MMD|shared)$/;
 
-export function planCompile(command: string, argv: string[], opts: { memoryMb: number; std: Standard }): CompilePlan | { error: string } {
+export function planCompile(
+  command: string,
+  argv: string[],
+  opts: { memoryMb: number; std: Standard; files?: string[] },
+): CompilePlan | { error: string } {
+  const files = opts.files ?? [];
+  const sources = new Set([SOURCE, ...files.filter(isCppFile)]);
   const flags: string[] = [];
   const notes: string[] = [];
   let output = 'a.out';
-  let hasSource = false;
+  let source: string | null = null;
   let hasStd = false;
   let ubsan = false;
   let debug = false;
@@ -32,7 +42,7 @@ export function planCompile(command: string, argv: string[], opts: { memoryMb: n
     if (a === '-o' || (a.startsWith('-o') && a.length > 2)) {
       const name = a === '-o' ? argv[++i] : a.slice(2);
       if (!name) return { error: `${command}: error: missing filename after '-o'` };
-      if (!isFileName(name) || name === SOURCE) return { error: `${command}: error: can't write the program to '${name}'` };
+      if (!isFileName(name) || sources.has(name)) return { error: `${command}: error: can't write the program to '${name}'` };
       output = name;
     } else if (a === '-x') {
       i++;
@@ -42,8 +52,13 @@ export function planCompile(command: string, argv: string[], opts: { memoryMb: n
       if (a === '-D' && /^_GLIBCXX_DEBUG(_PEDANTIC)?$/.test(argv[i])) debug = true;
       if (a === '-D' && argv[i] === '_GLIBCXX_ASSERTIONS') assertions = true;
     } else if (!a.startsWith('-')) {
-      if (a === SOURCE || a === `./${SOURCE}`) hasSource = true;
-      else return { error: `${command}: error: ${a}: No such file or directory (the editor's code is ${SOURCE})` };
+      const name = a.replace(/^\.\//, '');
+      if (!sources.has(name)) {
+        if (files.includes(name)) return { error: `${command}: error: ${a}: not a C++ file (name C++ files .cpp)` };
+        return { error: `${command}: error: ${a}: No such file or directory (the editor's code is ${SOURCE})` };
+      }
+      if (source && source !== name) return { error: `${command}: error: compile one .cpp file at a time` };
+      source = name;
     } else if (NOT_A_PROGRAM.test(a)) {
       return { error: `${command}: error: ${a} isn't supported here; compile straight to a program with -o` };
     } else if (a.startsWith('-std=')) {
@@ -68,7 +83,7 @@ export function planCompile(command: string, argv: string[], opts: { memoryMb: n
       flags.push(a);
     }
   }
-  if (!hasSource) return { error: `${command}: fatal error: no input files (the editor's code is ${SOURCE})` };
+  if (!source) return { error: `${command}: fatal error: no input files (the editor's code is ${SOURCE})` };
 
   const extra: string[] = [];
   if (!hasStd) extra.push(`-std=${opts.std}`);
@@ -77,8 +92,9 @@ export function planCompile(command: string, argv: string[], opts: { memoryMb: n
   if (ubsan) extra.push('-fsanitize-trap=all');
 
   return {
+    source,
     args: [
-      'clang++', SOURCE, '-o', 'main.wasm', '-Wno-unknown-warning-option', ...extra, ...flags,
+      'clang++', source, '-o', 'main.wasm', '-Wno-unknown-warning-option', ...extra, ...flags,
       '-fno-exceptions', '-I.', '-lc-printscan-long-double', '-fcolor-diagnostics', '-fansi-escape-codes',
       `-Wl,-z,stack-size=${stackMb(opts.memoryMb) * 1048576}`, `-Wl,--max-memory=${maxMemoryBytes(opts.memoryMb)}`,
     ],

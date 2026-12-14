@@ -2,7 +2,7 @@ import type { DragEvent, MouseEvent, ReactNode } from 'react';
 import { AREA_TITLES, VIEW_TITLES, type Area as AreaState, type AreaId, type ViewId } from '../layout';
 import { Icon, type IconName } from './Icon';
 
-export const VIEW_ICONS: Record<ViewId, IconName> = { cases: 'beaker', output: 'output', terminal: 'terminal' };
+export const VIEW_ICONS: Record<ViewId, IconName> = { files: 'files', cases: 'beaker', output: 'output', terminal: 'terminal' };
 
 export type DropHint = { area: AreaId; index: number; body?: boolean } | { edge: AreaId } | null;
 
@@ -130,7 +130,7 @@ export function Area({ id, area, dragging, hint, renderView, actions, badge, onS
 
   return (
     <section
-      className={`area area-${id}${area.open ? '' : ' collapsed'}${strip ? ' strip' : ''}${single ? ' single' : ''}${here ? ' drop-target' : ''}`}
+      className={`area area-${id}${area.open ? '' : ' collapsed'}${strip ? ' folded' : ''}${single ? ' single' : ''}${here ? ' drop-target' : ''}`}
       aria-label={capitalize(AREA_TITLES[id])}
       data-area={id}
       onDragOver={overEnd}

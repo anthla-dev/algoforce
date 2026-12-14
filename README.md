@@ -20,15 +20,21 @@ Live site: https://algoforce.pages.dev
 - **Settings** (top right) holds three kinds of options. Each group has **Reset to defaults**, which is greyed out when nothing in it has changed.
   - For the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact). These are saved with the problem. Resetting them leaves the code, the cases and the name alone.
   - For the editor: autocomplete suggestions, automatic closing of brackets and quotes, tab size (2 or 4 spaces), font size, and the starting template. **Edit template** opens a window where you can change the code new problems start with, then **Save** it or **Restore default**. These are remembered in this browser. Resetting asks first if you have a custom template.
-  - The layout: **Reset to defaults** puts the test cases back on the right and the output and terminal at the bottom.
+  - The layout: **Reset to defaults** puts the Explorer back on the left, the test cases on the right, and the output and terminal at the bottom.
 - **Download .cpp** saves the editor's code as a file named after the problem, or `solution.cpp` if it has no name, ready to submit.
 - **New problem** clears the code, the cases and the problem's settings. If there is anything to lose, it asks first.
 - **Your work is saved in this browser.** The code, the cases, the problem's name and its settings are saved as you type, and come back when you reload or reopen the site. Run results aren't kept, so run again after a reload.
   - Saved work stays in this browser on this device. Clearing the site's data, or browsing in a private window and closing it, deletes it.
   - If the site is open in two tabs, the tab you changed last is what's saved.
   - If the browser won't let the site store data, or storage is full, the bar shows **Not saved** next to the problem name. Hover over it for the reason, and download your code before you leave.
-- **Views and layout.** Besides the editor there are three views, each a tab:
-  - **Test cases** holds the verdict and the cases. Pressing **Run** shows it, as VS Code shows test results when a run starts.
+- **Files and editor tabs.** Like tourist's `in1` open next to `sol.cpp`, test inputs can sit in tabs beside `main.cpp`.
+  - The **+** at the right of the editor's tabs makes a new file named `in1` (then `in2`, …) and opens it, so you can paste a test straight in. The terminal reads it with `./main < in1`.
+  - Double-click a tab (or press F2) to rename its file. The **×** closes a tab but keeps the file; middle-click closes too.
+  - The **Explorer** (the file icon at the far left) lists `main.cpp` and every file, including ones the terminal wrote, such as `out1`. Click one to open it, or hover to rename or delete it.
+  - A file ending in `.cpp` is highlighted as C++ and can be compiled in the terminal, so a brute force in `brute.cpp` works: `g++ brute.cpp -o brute`.
+  - Files are saved with the problem, up to 50 of them and 4 MB each, and **New problem** clears them. The open tabs are remembered in this browser.
+- **Views and layout.** Besides the editor there are four views, each a tab:
+  - **Explorer** lists the files, as above. It starts folded on the far left.  - **Test cases** holds the verdict and the cases. Pressing **Run** shows it, as VS Code shows test results when a run starts.
   - **Output** shows what the compiler said during the last **Run**. Click a message to jump to its line. A count on the tab shows how many warnings or errors there are. If the code doesn't compile, Output is shown by itself.
   - **Terminal** is for compiling with your own warning flags and testing on your own input, apart from the cases.
   - **Moving views.** Drag a tab onto another tab to put it there, or within its own row to reorder. Drag it near the left, right or bottom edge of the editor to open it in that side bar or panel. You can also right-click a tab and choose where to move it. The terminal keeps everything on it when it moves.
@@ -44,7 +50,10 @@ Live site: https://algoforce.pages.dev
     - Windows options such as `-Wl,--stack=...` are ignored. The stack is set by the memory limit.
   - `./main` (or just `main`) runs the program. Type its input; Ctrl+D ends the input and Ctrl+C stops the program. Output appears as the program prints it.
   - `./main < in1` reads the input from a file, and `> out1` saves the output to one. `time ./main < in1` also prints the run time and memory.
-  - `cat > in1` makes an input file: paste or type it, then press Ctrl+D. `echo 5 > in1`, `ls`, `cat FILE` and `rm FILE` work too. Join commands with `&&` or `;`.
+  - `code in1` opens a file in an editor tab, making it if it doesn't exist. `cat > in1` makes one in the terminal instead: paste or type it, then press Ctrl+D. `echo 5 > in1`, `ls`, `cat FILE` and `rm FILE` work too. Join commands with `&&` or `;`.
+  - `g++ brute.cpp -o brute` compiles another `.cpp` file the problem has. Running a name that isn't a program, such as `sol < in1` when you compiled `main`, tells you the name you did compile.
+  - Ctrl+V pastes and Ctrl+C copies what you've selected, as in VS Code's terminal; with nothing selected, Ctrl+C stops the program. Ctrl+Shift+V and Ctrl+Shift+C work too, and right-click pastes as before.
+  - Like `g++`, a compile that has nothing to report prints nothing: the next `$` means the program is ready.
   - Input files are saved with the problem and cleared by **New problem**. Compiled programs last until you reload. Up and Down go through earlier commands, which are remembered between visits, and Tab completes names.
 
 ## Deploying to Cloudflare Pages
@@ -227,6 +236,7 @@ Every program runs in a background worker that is shut down when its case ends, 
 | `src/theme.ts` | The editor's colour theme and a C++ highlighter that colours code the way VS Code does with the C/C++ extension: function calls, types, stream operators and macros |
 | `src/symbols.ts`, `src/cursor.ts` | The function or type around the cursor for the breadcrumbs, and the cursor position for the status bar |
 | `src/storage.ts` | Saves the open problem (code, cases, settings) in this browser's IndexedDB and restores it on load |
+| `src/tabs.ts`, `src/components/FilesView.tsx` | Which files have editor tabs, new-file names and rename rules, and the Explorer |
 | `src/layout.ts` | Which views are in the left, right and bottom areas, their order, sizes and whether they're folded, saved in this browser |
 | `src/terminal/` | The contest terminal: command parsing, `g++` flags, line editing, and running programs |
 | `src/judge/runner.ts` | Compiles once, runs each case in its own worker, enforces limits, reports verdicts |

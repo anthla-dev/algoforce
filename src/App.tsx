@@ -11,6 +11,12 @@ import { TerminalView } from './components/TerminalView';
 import { Workbench } from './components/Workbench';
 import { LIMITS } from './judge/limits';
 import { areaOf, defaultLayout, loadLayout, reveal, saveLayout, sameLayout, setArea, type Layout, type ViewId } from './layout';
+import { FilesView } from './components/FilesView';
+import {
+  closeTab, isCpp, loadTabs, nameProblem, nextInputName, openTab, renameTab, saveTabs, visibleTabs, type EditorTabs,
+} from './tabs';
+import { SOURCE } from './terminal/gpp';
+import { MAX_FILE_CHARS, MAX_FILES } from './terminal/limits';
 import { defaultPrefs, defaultTemplate, isDefaultPrefs, loadPrefs, savePrefs, startPosition, startingCode, type EditorPrefs } from './prefs';
 import { createSaver, restoreProblem, savedAt, type SaveStatus, type Workspace } from './storage';
 import { CPP } from './theme';
@@ -44,6 +50,8 @@ const NOT_SAVED: Record<Exclude<SaveStatus, 'saved'>, { label: string; detail: s
   },
 };
 
+const NO_MARKERS: Diagnostic[] = [];
+
 export default function App({ workspace }: { workspace: Workspace }) {
   const [prefs, setPrefs] = useState<EditorPrefs>(loadPrefs);
   const [problem, setProblem] = useState<Problem>(() => {
@@ -61,6 +69,8 @@ export default function App({ workspace }: { workspace: Workspace }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [layout, setLayout] = useState<Layout>(loadLayout);
+  const [savedTabs, setTabs] = useState<EditorTabs>(loadTabs);
+  const [editorFocus, setEditorFocus] = useState(0);
   const [editorReveal, setReveal] = useState<Reveal | null>(() =>
     problem.source === startingCode(prefs) ? startReveal(problem.source) : null);
 
@@ -101,6 +111,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
     const next = freshProblem(startingCode(prefsRef.current));
     commit(next);
     session.forgetPrograms();
+    setTabs({ open: [], active: SOURCE });
     setReveal(startReveal(next.source));
   };
 
@@ -209,25 +220,63 @@ export default function App({ workspace }: { workspace: Workspace }) {
   }, []);
 
   useEffect(() => saveLayout(layout), [layout]);
+  useEffect(() => saveTabs(savedTabs), [savedTabs]);
+  const tabs = visibleTabs(savedTabs, problem.files);
+  const activeFile = tabs.active;
 
   useEffect(() => {
     if (workspace.fromBackup) saver.schedule(problemRef.current);
   }, [workspace, saver]);
+
+  const setFile = useCallback((name: string, text: string | null) => {
+    const files = { ...problemRef.current.files };
+    if (text === null) delete files[name];
+    else files[name] = text.length > MAX_FILE_CHARS ? text.slice(0, MAX_FILE_CHARS) : text;
+    update({ files });
+  }, [update]);
+
+  // Files open as editor tabs beside main.cpp, like tourist's in1 next to sol.cpp.
+  const openFile = useCallback((name: string) => {
+    setTabs((t) => openTab(t, name));
+    setEditorFocus((n) => n + 1);
+  }, []);
+
+  const newFile = useCallback(() => {
+    const files = problemRef.current.files;
+    if (Object.keys(files).length >= MAX_FILES) return;
+    const name = nextInputName(files);
+    setFile(name, '');
+    openFile(name);
+  }, [setFile, openFile]);
+
+  const renameFile = useCallback((from: string, to: string) => {
+    const files = problemRef.current.files;
+    if (!(from in files) || nameProblem(to, files, from)) return;
+    update({ files: Object.fromEntries(Object.entries(files).map(([n, text]) => [n === from ? to : n, text])) });
+    setTabs((t) => renameTab(t, from, to));
+  }, [update]);
+
+  const deleteFile = useCallback((name: string) => {
+    const text = problemRef.current.files[name];
+    if (text === undefined) return;
+    if (text.trim() && !confirm(`Delete ${name}? It can't be brought back.`)) return;
+    setFile(name, null);
+    setTabs((t) => closeTab(t, name));
+  }, [setFile]);
 
   const bridge = useMemo<session.Bridge>(() => ({
     source: () => problemRef.current.source,
     std: () => problemRef.current.std,
     memoryMb: () => problemRef.current.memory_limit_mb,
     files: () => problemRef.current.files,
-    setFile: (name, text) => {
-      const files = { ...problemRef.current.files };
-      if (text === null) delete files[name];
-      else files[name] = text;
-      update({ files });
-    },
-  }), [update]);
+    setFile,
+    openFile,
+  }), [setFile, openFile]);
 
-  const jumpTo = useCallback((line: number) => setReveal({ line, nonce: Date.now() }), []);
+  const jumpTo = useCallback((line: number) => {
+    setTabs((t) => openTab(t, SOURCE));
+    setReveal({ line, nonce: Date.now() });
+  }, []);
 
   const focusTerminal = useCallback(() => {
     void session.start(bridge, prefsRef.current.fontSize).then(() => requestAnimationFrame(() => {
@@ -346,7 +395,21 @@ export default function App({ workspace }: { workspace: Workspace }) {
     : null;
   const { errors, warnings } = problemCounts(compile);
 
+  const checkName = (name: string, current: string) => nameProblem(name, problem.files, current);
+
   const renderView = (view: ViewId, visible: boolean) => {
+    if (view === 'files') {
+      return (
+        <FilesView
+          files={problem.files}
+          active={activeFile}
+          onOpen={openFile}
+          onRename={renameFile}
+          onDelete={deleteFile}
+          check={checkName}
+        />
+      );
+    }
     if (view === 'output') return <OutputView compile={compile} onJump={jumpTo} />;
     if (view === 'terminal') return <TerminalView visible={visible} fontSize={prefs.fontSize} bridge={bridge} />;
     return (
@@ -393,6 +456,15 @@ export default function App({ workspace }: { workspace: Workspace }) {
   };
 
   const viewActions = (view: ViewId) => {
+    if (view === 'files') {
+      const full = Object.keys(problem.files).length >= MAX_FILES;
+      return (
+        <button type="button" className="area-action" onClick={newFile} disabled={full}
+          title={full ? `A problem can have at most ${MAX_FILES} files` : 'New file'} aria-label="New file">
+          <Icon name="new-file" />
+        </button>
+      );
+    }
     if (view === 'terminal') {
       return (
         <button type="button" className="area-action" onClick={session.clear} title="Clear" aria-label="Clear the terminal">
@@ -471,19 +543,29 @@ export default function App({ workspace }: { workspace: Workspace }) {
         renderView={renderView}
         actions={viewActions}
         badge={badge}
-        fileName="main.cpp"
+        editorTabs={{
+          tabs: [SOURCE, ...tabs.open],
+          active: activeFile,
+          onSelect: openFile,
+          onClose: (name) => setTabs((t) => closeTab(t, name)),
+          onNew: newFile,
+          canCreate: Object.keys(problem.files).length < MAX_FILES,
+          check: checkName,
+          onRename: renameFile,
+        }}
         editor={(
           <CodeEditor
-            path="main.cpp"
-            language={CPP}
-            value={problem.source}
-            markers={markers}
-            onChange={(source) => update({ source })}
+            path={activeFile}
+            language={isCpp(activeFile) ? CPP : 'plaintext'}
+            value={activeFile === SOURCE ? problem.source : problem.files[activeFile] ?? ''}
+            markers={activeFile === SOURCE ? markers : NO_MARKERS}
+            onChange={(text) => (activeFile === SOURCE ? update({ source: text }) : setFile(activeFile, text))}
             onRun={(mode) => run(mode)}
             onDownload={download}
             revealLine={editorReveal}
             prefs={prefs}
             trackCursor
+            focusRequest={editorFocus}
           />
         )}
       />
@@ -496,7 +578,7 @@ export default function App({ workspace }: { workspace: Workspace }) {
         runIds={runIds}
         cases={cases}
         caseNumber={(id) => problem.tests.findIndex((t) => t.id === id) + 1}
-        language={standardLabel(problem.std)}
+        language={isCpp(activeFile) ? standardLabel(problem.std) : 'Plain Text'}
         tabSize={prefs.tabSize}
         onShowOutput={() => showView('output')}
         onShowCases={() => showView('cases')}

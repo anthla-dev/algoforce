@@ -4,7 +4,7 @@ import type * as Monaco from 'monaco-editor';
 import { editor as monacoEditor } from 'monaco-editor';
 import type { Diagnostic } from '../types';
 import type { EditorPrefs } from '../prefs';
-import { EDITOR_THEME } from '../theme';
+import { CPP, EDITOR_THEME } from '../theme';
 import { MONO_FONT, lineHeightFor } from '../palette';
 import { setCursor } from '../cursor';
 import { enclosingScopes } from '../symbols';
@@ -20,6 +20,7 @@ interface Props {
   revealLine: Reveal | null;
   prefs: EditorPrefs;
   trackCursor?: boolean;
+  focusRequest?: number;
 }
 
 export interface Reveal {
@@ -110,7 +111,7 @@ export function editorOptions(prefs: EditorPrefs, inDialog: boolean): Monaco.edi
 export const applyIndent = (editor: Monaco.editor.IStandaloneCodeEditor | null, tabSize: number) =>
   editor?.getModel()?.updateOptions({ tabSize, indentSize: tabSize, insertSpaces: true });
 
-export function CodeEditor({ path, language, value, markers, onChange, onRun, onDownload, revealLine, prefs, trackCursor = false }: Props) {
+export function CodeEditor({ path, language, value, markers, onChange, onRun, onDownload, revealLine, prefs, trackCursor = false, focusRequest = 0 }: Props) {
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
   const handlers = useRef({ onRun, onDownload });
@@ -138,11 +139,13 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
           const pos = editor.getPosition();
           if (!model || !pos) return;
           const selected = editor.getSelections()?.reduce((n, sel) => n + model.getValueLengthInRange(sel), 0) ?? 0;
-          setCursor({ line: pos.lineNumber, column: pos.column, selected, scopes: enclosingScopes(model.getValue(), model.getOffsetAt(pos)) });
+          const code = model.getLanguageId() === CPP;
+          setCursor({ line: pos.lineNumber, column: pos.column, selected, scopes: code ? enclosingScopes(model.getValue(), model.getOffsetAt(pos)) : [] });
         });
       };
       editor.onDidChangeCursorSelection(report);
       editor.onDidChangeModelContent(report);
+      editor.onDidChangeModel(report);
       report();
     }
     whenSized(editor, () => {
@@ -178,6 +181,11 @@ export function CodeEditor({ path, language, value, markers, onChange, onRun, on
     const editor = editorRef.current;
     if (editor && revealLine) whenSized(editor, () => reveal(editor, revealLine));
   }, [revealLine]);
+
+  useEffect(() => {
+    // Don't take the focus from a tab that is being renamed (a double-click's first click asks for the focus too).
+    if (focusRequest) requestAnimationFrame(() => document.activeElement?.closest('.rename') || editorRef.current?.focus());
+  }, [focusRequest]);
 
   const options = useMemo(() => editorOptions(prefs, false), [prefs]);
 
