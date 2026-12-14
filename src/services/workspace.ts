@@ -39,9 +39,9 @@ type TerminalBridge = Omit<ShellHost, 'write' | 'cols' | 'clearScreen'>;
 export const DEFAULT_PREFS = defaultPrefs(DEFAULT_FONT_SIZE);
 
 
-export function createWorkspace(saved: SavedWorkspace, viewportWidth: number) {
+export function createWorkspace(saved: SavedWorkspace) {
   const prefs = persist(createStore(normalizePrefs(readLocal(LOCAL_KEYS.prefs), DEFAULT_PREFS)), (p) => writeLocal(LOCAL_KEYS.prefs, p));
-  const layout = persist(createStore(normalizeLayout(readLocal(LOCAL_KEYS.layout), viewportWidth)), (l) => writeLocal(LOCAL_KEYS.layout, l));
+  const layout = persist(createStore(normalizeLayout(readLocal(LOCAL_KEYS.layout), window.innerWidth)), (l) => writeLocal(LOCAL_KEYS.layout, l));
   const tabs = persist(createStore(normalizeTabs(readLocal(LOCAL_KEYS.tabs))), (t) => writeLocal(LOCAL_KEYS.tabs, t));
   const saveStatus = createStore<SaveStatus>(saved.available ? 'saved' : 'unavailable');
   const saver = createSaver(saved.available, saveStatus.set, savedAt(saved.saved));

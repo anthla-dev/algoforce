@@ -20,7 +20,7 @@ const editorFont = Promise.race([
 Promise.all([loadSavedWorkspace(), editorFont]).then(([saved]) => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App workspace={createWorkspace(saved, window.innerWidth)} />
+      <App workspace={createWorkspace(saved)} />
     </StrictMode>,
   );
 });
