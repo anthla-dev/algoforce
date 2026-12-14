@@ -17,7 +17,7 @@ export interface Snapshot {
 
 const DISK_URL = 'wss://disks.webvm.io/debian_bookworm_10122026.ext2';
 const CACHE_NAME = 'algoforce-linux';
-const ENV = ['HOME=/home/user', 'TERM=xterm-256color', 'USER=user', 'SHELL=/bin/bash', 'EDITOR=vim', 'LANG=en_US.UTF-8', 'LC_ALL=C'];
+const ENV = ['PATH=/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games', 'HOME=/home/user', 'TERM=xterm-256color', 'USER=user', 'SHELL=/bin/bash', 'EDITOR=vim', 'LANG=en_US.UTF-8', 'LC_ALL=C'];
 const FONT = "'JetBrains Mono Variable', ui-monospace, monospace";
 const THEME = {
   background: '#16212b',
@@ -140,7 +140,7 @@ async function createTerminal(fontSize: number) {
     import('@xterm/addon-fit'),
     import('@xterm/xterm/css/xterm.css'),
   ]);
-  term = new Terminal({ fontFamily: FONT, fontSize, cursorBlink: true, scrollback: 5000, theme: THEME });
+  term = new Terminal({ fontFamily: FONT, fontSize, cursorBlink: true, convertEol: true, scrollback: 5000, theme: THEME });
   fitAddon = new FitAddon();
   term.loadAddon(fitAddon);
   term.attachCustomKeyEventHandler((e) => !(e.ctrlKey && e.code === 'Backquote'));

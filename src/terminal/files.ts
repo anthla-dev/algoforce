@@ -48,6 +48,7 @@ __algoforce_size() {
   stty cols "$cols" rows "$rows" 2>/dev/null
 }
 
+PS1='\\[\\e[32m\\]\\u@algoforce\\[\\e[0m\\]:\\[\\e[34m\\]\\w\\[\\e[0m\\]\\$ '
 PROMPT_COMMAND="__algoforce_size; __algoforce_sync\${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
 __algoforce_sync
 cd "$HOME/algoforce" 2>/dev/null
