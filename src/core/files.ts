@@ -37,5 +37,5 @@ export function nameProblem(name: string, files: Files, current?: string): strin
 
 export function downloadName(problemName: string): string {
   const base = problemName.trim().replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, LIMITS.downloadNameChars);
-  return `${base || 'solution'}.cpp`;
+  return `${base || 'Untitled-problem'}.cpp`;
 }

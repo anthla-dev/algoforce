@@ -50,7 +50,9 @@ describe('problem changes', () => {
 describe('names, sizes and verdicts', () => {
   it('names the download after the problem', () => {
     expect(downloadName('B. Two Arrays')).toBe('B_Two_Arrays.cpp');
-    expect(downloadName('  ')).toBe('solution.cpp');
+    expect(downloadName('  ')).toBe('Untitled-problem.cpp');
+    expect(downloadName('')).toBe('Untitled-problem.cpp');
+    expect(downloadName('!!!')).toBe('Untitled-problem.cpp');
   });
 
   it('formats byte limits the way the page talks about them', () => {
