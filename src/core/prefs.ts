@@ -5,6 +5,7 @@ type TabSize = 2 | 4;
 export interface EditorPrefs {
   autocomplete: boolean;
   autoClose: boolean;
+  minimap: boolean;
   fontSize: number;
   tabSize: TabSize;
   template: string | null;
@@ -38,6 +39,7 @@ export function startPosition(code: string): { line: number; column: number } | 
 export const defaultPrefs = (fontSize: number): EditorPrefs => ({
   autocomplete: true,
   autoClose: true,
+  minimap: true,
   fontSize,
   tabSize: 4,
   template: null,
@@ -51,6 +53,7 @@ export function normalizePrefs(saved: unknown, defaults: EditorPrefs): EditorPre
   return {
     autocomplete: typeof s.autocomplete === 'boolean' ? s.autocomplete : defaults.autocomplete,
     autoClose: typeof s.autoClose === 'boolean' ? s.autoClose : defaults.autoClose,
+    minimap: typeof s.minimap === 'boolean' ? s.minimap : defaults.minimap,
     fontSize: Number.isInteger(fontSize) && fontSize >= FONT_SIZE.min && fontSize <= FONT_SIZE.max ? fontSize : defaults.fontSize,
     tabSize: s.tabSize === 2 ? 2 : defaults.tabSize,
     template: typeof s.template === 'string' && s.template.length <= LIMITS.templateChars ? s.template : null,

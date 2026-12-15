@@ -33,7 +33,7 @@ export function editorOptions(prefs: EditorPrefs, inDialog: boolean): monaco.edi
     lineNumbersMinChars: 3,
     overviewRulerLanes: 3,
     lineDecorationsWidth: 10,
-    minimap: { enabled: !inDialog },
+    minimap: { enabled: prefs.minimap && !inDialog },
     stickyScroll: { enabled: !inDialog },
     scrollBeyondLastLine: !inDialog,
     automaticLayout: true,

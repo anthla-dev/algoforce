@@ -34,14 +34,15 @@ describe('editor settings', () => {
   const defaults = defaultPrefs(12);
 
   it('start as VS Code does', () => {
-    expect(defaults).toEqual({ autocomplete: true, autoClose: true, fontSize: 12, tabSize: 4, template: null });
+    expect(defaults).toEqual({ autocomplete: true, autoClose: true, minimap: true, fontSize: 12, tabSize: 4, template: null });
   });
 
   it('keep valid saved values and repair the rest', () => {
-    const saved = { autocomplete: false, autoClose: false, fontSize: 18, tabSize: 2, template: 'x' };
+    const saved = { autocomplete: false, autoClose: false, minimap: false, fontSize: 18, tabSize: 2, template: 'x' };
     expect(normalizePrefs(saved, defaults)).toEqual(saved);
     for (const junk of [undefined, null, 'text', 7, [], {}]) expect(normalizePrefs(junk, defaults)).toEqual(defaults);
-    expect(normalizePrefs({ autocomplete: 'no', autoClose: 0, fontSize: 'big', tabSize: 3, template: 5 }, defaults)).toEqual(defaults);
+    expect(normalizePrefs({ autocomplete: 'no', autoClose: 0, minimap: 'off', fontSize: 'big', tabSize: 3, template: 5 }, defaults)).toEqual(defaults);
+    expect(normalizePrefs({ minimap: false }, defaults)).toEqual({ ...defaults, minimap: false });
     expect(normalizePrefs({ tabSize: 4 }, { ...defaults, tabSize: 2 }).tabSize).toBe(2);
   });
 
@@ -58,7 +59,7 @@ describe('editor settings', () => {
 
   it('tell whether anything differs from the defaults', () => {
     expect(samePrefs(defaults, { ...defaults })).toBe(true);
-    for (const patch of [{ autocomplete: false }, { autoClose: false }, { fontSize: 13 }, { tabSize: 2 as const }, { template: '' }]) {
+    for (const patch of [{ autocomplete: false }, { autoClose: false }, { minimap: false }, { fontSize: 13 }, { tabSize: 2 as const }, { template: '' }]) {
       expect(samePrefs(defaults, { ...defaults, ...patch })).toBe(false);
     }
   });

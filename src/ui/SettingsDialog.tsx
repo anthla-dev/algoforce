@@ -153,6 +153,11 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
               onChange={(e) => onPrefsChange({ autoClose: e.target.checked })} />
             Close brackets and quotes automatically
           </label>
+          <label className="check">
+            <input type="checkbox" checked={prefs.minimap}
+              onChange={(e) => onPrefsChange({ minimap: e.target.checked })} />
+            Show the minimap beside the code
+          </label>
           <div className="fields">
             <span className="field-label" id="set-tab-label">Tab size</span>
             <div className="choices" role="radiogroup" aria-labelledby="set-tab-label">

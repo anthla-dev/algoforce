@@ -180,12 +180,12 @@ describe('fuzz: saved editor settings', () => {
   it('always gives booleans, a whole font size in range, a known tab size and a template within the limit', () => {
     const r = rng(11);
     const defaults = defaultPrefs(14);
-    const KEYS = ['autocomplete', 'autoClose', 'fontSize', 'tabSize', 'template'];
+    const KEYS = ['autocomplete', 'autoClose', 'minimap', 'fontSize', 'tabSize', 'template'];
     for (let i = 0; i < 20000; i++) {
       const saved = r() < 0.5 ? Object.fromEntries(KEYS.filter(() => r() < 0.7).map((k) => [k, randomValue(r)])) : randomValue(r);
       const p = normalizePrefs(saved, defaults);
       expect(Object.keys(p).sort()).toEqual([...KEYS].sort());
-      expect([typeof p.autocomplete, typeof p.autoClose]).toEqual(['boolean', 'boolean']);
+      expect([typeof p.autocomplete, typeof p.autoClose, typeof p.minimap]).toEqual(['boolean', 'boolean', 'boolean']);
       expect(Number.isInteger(p.fontSize) && p.fontSize >= FONT_SIZE.min && p.fontSize <= FONT_SIZE.max).toBe(true);
       expect(TAB_SIZES).toContain(p.tabSize);
       expect(p.template === null || (typeof p.template === 'string' && p.template.length <= LIMITS.templateChars)).toBe(true);
