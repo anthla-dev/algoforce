@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planCompile } from './gpp';
+import { ASAN_RUNTIME, asanShadowBytes } from './toolchain';
 
 const opts = { memoryMb: 256, std: 'c++23' as const };
 
@@ -11,12 +12,39 @@ describe('planCompile', () => {
     if ('error' in plan) throw new Error(plan.error);
     expect(plan.output).toBe('sol.exe');
     expect(plan.ubsan).toBe(true);
-    expect(plan.notes).toEqual(["-fsanitize=address isn't available in the browser, so it was skipped"]);
+    expect(plan.notes).toEqual([]);
     expect(plan.args.slice(0, 5)).toEqual(['clang++', 'main.cpp', '-o', 'main.wasm', '-Wno-unknown-warning-option']);
     for (const f of ['-std=c++23', '-O2', '-Wall', '-Wfloat-equal', '-Wconversion', '-Wlogical-op', '-Wshift-overflow', '-Wduplicated-cond',
-      '-D_GLIBCXX_DEBUG', '-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG', '-fsanitize=undefined', '-fsanitize-trap=all',
+      '-D_GLIBCXX_DEBUG', '-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG', '-fsanitize=address,undefined', '-fsanitize-trap=all', ASAN_RUNTIME,
       '-fstack-protector', '-fno-exceptions', '-fcolor-diagnostics']) expect(plan.args).toContain(f);
     for (const f of ['-Wl,--stack=268435456', '-Wshift-overflow=2', '-fno-sanitize-recover', '-DONLINE_JUDGE']) expect(plan.args).not.toContain(f);
+  });
+
+  it('builds with AddressSanitizer: its runtime, a shadow below the program, and the whole memory limit on top', () => {
+    const plan = planCompile('g++', ['main.cpp', '-fsanitize=address', '-o', 'main'], opts);
+    if ('error' in plan) throw new Error(plan.error);
+    const shadow = asanShadowBytes(256);
+    expect(shadow % 65536).toBe(0);
+    expect(shadow * 8).toBeGreaterThanOrEqual(shadow + 320 * 2 ** 20);
+    expect(plan.ubsan).toBe(false);
+    expect(plan.notes).toEqual([]);
+    for (const f of [ASAN_RUNTIME, '-fsanitize=address', '-fsanitize-address-use-after-return=never', '-Wl,--no-stack-first', `-Wl,--global-base=${shadow}`,
+      `-Wl,--max-memory=${shadow + 320 * 2 ** 20}`, `-Wl,-z,stack-size=${64 * 2 ** 20}`, '-Wl,--export=__stack_low', '-Wl,--export=__global_base',
+      '-Wl,--wrap=malloc', '-Wl,--wrap=free', '-Wl,--wrap=posix_memalign']) expect(plan.args).toContain(f);
+    expect(plan.args).not.toContain('-fsanitize-trap=all');
+    expect(plan.args).not.toContain(`-Wl,--max-memory=${320 * 2 ** 20}`);
+  });
+
+  it('skips the sanitizers the browser can’t run, with a note', () => {
+    const plan = planCompile('g++', ['main.cpp', '-fsanitize=address,leak', '-fsanitize=thread'], opts);
+    if ('error' in plan) throw new Error(plan.error);
+    expect(plan.notes).toEqual(["-fsanitize=leak isn't available in the browser, so it was skipped", "-fsanitize=thread isn't available in the browser, so it was skipped"]);
+    expect(plan.args).toContain('-fsanitize=address');
+    expect(plan.args).not.toContain('-fsanitize=thread');
+    const plain = planCompile('g++', ['main.cpp'], opts);
+    if ('error' in plain) throw new Error(plain.error);
+    expect(plain.args).not.toContain(ASAN_RUNTIME);
+    expect(plain.args).toContain(`-Wl,--max-memory=${320 * 2 ** 20}`);
   });
 
   it('keeps the standard the user asks for and defaults to the problem’s', () => {

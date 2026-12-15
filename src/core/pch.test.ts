@@ -50,6 +50,12 @@ describe('startsWithBitsInclude', () => {
 });
 
 describe('pchStandard', () => {
+  it('compiles without the header for AddressSanitizer, which the header wasn’t built for', () => {
+    expect(decide(terminal('main.cpp -O2 -fsanitize=address'))).toBeNull();
+    expect(decide(terminal('main.cpp -O2 -fsanitize=undefined,address'))).toBeNull();
+    expect(decide(terminal('main.cpp -O2 -fsanitize=undefined'))).toBe('c++20');
+  });
+
   it('uses the precompiled header for the Run button in both standards', () => {
     expect(decide(clangArgs(256, 'c++20'))).toBe('c++20');
     expect(decide(clangArgs(256, 'c++23'))).toBe('c++23');

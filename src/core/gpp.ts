@@ -1,5 +1,5 @@
 import { SOURCE, isCpp, isFileName, withoutDotSlash } from './files';
-import { LIBRARY_FLAGS, PROGRAM, memoryFlags } from './toolchain';
+import { LIBRARY_FLAGS, PROGRAM, asanFlags, memoryFlags } from './toolchain';
 import type { Standard } from './problem';
 
 export const COMPILERS = ['g++', 'c++', 'gcc', 'clang++'];
@@ -12,7 +12,7 @@ interface CompilePlan {
   ubsan: boolean;
 }
 
-const UNSUPPORTED_SANITIZERS = new Set(['address', 'leak', 'thread', 'memory', 'hwaddress', 'kernel-address']);
+const UNSUPPORTED_SANITIZERS = new Set(['leak', 'thread', 'memory', 'hwaddress', 'kernel-address']);
 const DROP = /^(-static|-pipe|-s|-l.*|-fexceptions|-fno-sanitize-recover.*|-fsanitize-recover.*|-Wl,.*|-march=.*|-mtune=.*)$/;
 const TAKES_VALUE = new Set(['-D', '-U', '-I', '-include', '-isystem']);
 const NOT_A_PROGRAM = /^-(c|S|E|M|MM|MD|MMD|shared)$/;
@@ -30,6 +30,7 @@ export function planCompile(
   let source: string | null = null;
   let hasStd = false;
   let ubsan = false;
+  let asan = false;
   let debug = false;
   let assertions = false;
 
@@ -67,10 +68,9 @@ export function planCompile(
       const dropped = kinds.filter((k) => UNSUPPORTED_SANITIZERS.has(k));
       const kept = kinds.filter((k) => !UNSUPPORTED_SANITIZERS.has(k));
       if (dropped.length) notes.push(`-fsanitize=${dropped.join(',')} isn't available in the browser, so it was skipped`);
-      if (kept.length) {
-        flags.push(`-fsanitize=${kept.join(',')}`);
-        ubsan = true;
-      }
+      if (kept.length) flags.push(`-fsanitize=${kept.join(',')}`);
+      if (kept.includes('address')) asan = true;
+      if (kept.some((k) => k !== 'address')) ubsan = true;
     } else if (DROP.test(a)) {
       continue;
     } else {
@@ -91,7 +91,7 @@ export function planCompile(
     source,
     args: [
       'clang++', source, '-o', PROGRAM, '-Wno-unknown-warning-option', ...extra, ...flags,
-      ...LIBRARY_FLAGS, '-fcolor-diagnostics', '-fansi-escape-codes', ...memoryFlags(opts.memoryMb),
+      ...LIBRARY_FLAGS, '-fcolor-diagnostics', '-fansi-escape-codes', ...(asan ? asanFlags(opts.memoryMb) : memoryFlags(opts.memoryMb)),
     ],
     output,
     notes,

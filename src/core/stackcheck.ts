@@ -11,6 +11,11 @@ class Reader {
     do { x = this.byte(); result += (x & 0x7f) * 2 ** shift; shift += 7; } while (x & 0x80);
     return result;
   }
+  s32(): number {
+    let result = 0, shift = 0, x: number;
+    do { x = this.byte(); result |= (x & 0x7f) << shift; shift += 7; } while (x & 0x80);
+    return shift < 32 && (x & 0x40) ? result | (-1 << shift) : result;
+  }
   skipLeb(): void { while (this.byte() & 0x80); }
   skip(n: number): void { this.p += n; if (this.p > this.b.length) throw new Error('unexpected end of module'); }
 }
@@ -24,6 +29,48 @@ function leb(n: number): number[] {
     out.push(x);
   } while (n > 0);
   return out;
+}
+
+function sleb(n: number): number[] {
+  const out: number[] = [];
+  for (;;) {
+    const x = n & 0x7f;
+    n >>= 7;
+    if ((n === 0 && !(x & 0x40)) || (n === -1 && x & 0x40)) {
+      out.push(x);
+      return out;
+    }
+    out.push(x | 0x80);
+  }
+}
+
+function exportedGlobal(wasm: Uint8Array, exportStart: number, name: string): number | null {
+  const r = new Reader(wasm, exportStart);
+  const count = r.u32();
+  const wanted = new TextEncoder().encode(name);
+  for (let i = 0; i < count; i++) {
+    const length = r.u32();
+    const matches = length === wanted.length && wanted.every((b, j) => wasm[r.p + j] === b);
+    r.skip(length);
+    const kind = r.byte();
+    const index = r.u32();
+    if (matches && kind === 3) return index;
+  }
+  return null;
+}
+
+function globalValue(wasm: Uint8Array, globalStart: number, index: number): number | null {
+  const r = new Reader(wasm, globalStart);
+  const count = r.u32();
+  for (let i = 0; i < count && i <= index; i++) {
+    r.skip(2);
+    const op = r.byte();
+    if (op !== 0x41) return null;
+    const value = r.s32();
+    if (r.byte() !== 0x0b) return null;
+    if (i === index) return value;
+  }
+  return null;
 }
 
 function skipBlockType(r: Reader): void {
@@ -114,8 +161,10 @@ function instrument(wasm: Uint8Array): Uint8Array {
   const globalCount = gr.u32();
   if (globalCount < 1 || wasm[gr.p] !== 0x7f || wasm[gr.p + 1] !== 0x01) throw new Error('first global is not a mutable i32');
   const sp = importedGlobals, flag = importedGlobals + globalCount;
+  const lowIndex = exportedGlobal(wasm, exportSec.payloadStart, '__stack_low');
+  const floor = lowIndex === null || lowIndex < importedGlobals ? 0 : globalValue(wasm, globalSec.payloadStart, lowIndex - importedGlobals) ?? 0;
   const check = [
-    0x23, ...leb(sp), 0x41, 0x00, 0x48,
+    0x23, ...leb(sp), 0x41, ...sleb(floor), 0x48,
     0x04, 0x40,
     0x41, 0x01, 0x24, ...leb(flag),
     0x00,

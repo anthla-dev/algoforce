@@ -47,7 +47,8 @@ Live site: https://skeletal.pages.dev
   - `g++ main.cpp -o main -O2 -Wall -Wextra -Wconversion ...` compiles with your flags. `gcc`, `c++` and `clang++` work too. Without `-std=`, it uses the standard picked next to the problem name. It compiles with the same in-browser Clang as **Run**, so:
     - GCC-only warnings (`-Wlogical-op`, `-Wduplicated-cond`) are skipped without complaint, and `-Wshift-overflow=2` becomes `-Wshift-overflow`;
     - `-D_GLIBCXX_DEBUG` and `-D_GLIBCXX_ASSERTIONS` also turn on libc++'s checks, which stop the program with a message on an out-of-bounds index;
-    - `-fsanitize=undefined` stops the program on undefined behavior such as signed overflow, while `-fsanitize=address` isn't available and is skipped with a note;
+    - `-fsanitize=undefined` stops the program on undefined behavior such as signed overflow;
+    - `-fsanitize=address` catches out-of-bounds reads and writes on the heap, the stack and globals, use after free or after scope, double free and null pointers. It prints a report like GCC's: the kind of bug, the access, the functions it happened in, and which array or variable it hit, then exits with code 1. It works with `-fsanitize=undefined`. It has no allocation stack traces, line numbers or leak check, and it compiles a few seconds slower because it can't use the precompiled header. `-fsanitize=leak` and `-fsanitize=thread` aren't available and are skipped with a note;
     - Windows options such as `-Wl,--stack=...` are ignored. The stack is set by the memory limit.
   - `./main` (or just `main`) runs the program. Type its input; Ctrl+D ends the input and Ctrl+C stops the program. Output appears as the program prints it.
   - `./main < in1` reads the input from a file, and `> out1` saves the output to one. `time ./main < in1` also prints the run time and memory.
@@ -222,6 +223,11 @@ Every program runs in a background worker that is shut down when its case ends, 
 - **ThinLTO.** Without link-time optimization, large zero-filled global arrays made builds very slow: a 38 MiB array took 37 s. Full LTO fixed that but cut the deepest reachable recursion by about a quarter, so builds use ThinLTO (`-flto=thin`).
 - **Stack overflow.** The linker places the stack at the bottom of memory, growing toward address 0. An overflow wrapped the stack pointer to the top of the 4 GiB address space, which crashed the whole Chrome tab.
   - `src/core/stackcheck.ts` rewrites each compiled program to check the stack pointer after every change. An overflow then stops the program with "stack overflow".
+- **AddressSanitizer.** Clang instruments the program for `-fsanitize=address`, but has no runtime for WebAssembly, so `src/workers/asan.c` is one. The compile worker builds it once per visit and links it in.
+  - Every 8 bytes of memory have one shadow byte that says how many of them the program may touch. The shadow for address `a` is at `a / 8`, so the program's memory starts above the shadow: `--global-base` leaves room for one seventh of the memory limit, and the memory limit stays the program's own. The stack sits after the globals, so the stack check compares against the stack's real bottom, `__stack_low`, instead of 0.
+  - `malloc`, `free` and the other allocation functions are wrapped with `--wrap`. Each block gets redzones on both sides, and freed blocks wait in a 32 MB quarantine before reuse so that use after free is caught. Globals get redzones when they register, and the compiler marks stack redzones itself.
+  - On a bad access, the runtime writes the report and calls the page's `backtrace` import. That reads the function names off a JavaScript stack trace, since the browser names WebAssembly frames, and prints them like GCC's `#0 ... in function`.
+  - The time and memory that `time` prints leave the shadow out.
   - A program the rewriter can't handle runs unchecked.
 - **Recursion depth.** Where the browser supports JSPI (`WebAssembly.promising`), the program runs on its own stack. In Chromium this raised the limit from about 7,000 to about 13,000 simple calls.
 - **Output.** Standard output is presented to the program as a file, so it is buffered the way it is when a judge redirects output. Output is compared inside the worker that ran the program, so large outputs don't freeze the page.
@@ -278,13 +284,14 @@ Each failure says what to do instead. To add a rule, add a test there.
 | `src/core/saved-problem.ts` | Writes the saved format and checks everything it reads back |
 | `src/core/run.ts`, `verdicts.ts`, `diagnostics.ts`, `format.ts` | Run events and the state they build, verdict names and their order, compiler messages, and how times and sizes are shown |
 | `src/core/checkers.ts`, `diff.ts`, `classify.ts` | Compare modes, the mismatch diff, and turning what a run observed into a verdict and a reason |
-| `src/core/toolchain.ts`, `pch.ts`, `stackcheck.ts` | Compiler flags, when a compile can use the precompiled header, and the stack-overflow check added to compiled programs |
+| `src/core/toolchain.ts`, `pch.ts`, `stackcheck.ts`, `backtrace.ts` | Compiler flags, when a compile can use the precompiled header, the stack-overflow check added to compiled programs, and the function names in an AddressSanitizer report |
 | `src/core/gpp.ts`, `command.ts` | Turning a `g++` command line into Clang arguments, and parsing terminal commands |
 | `src/core/protocol.ts`, `tty.ts` | The messages to and from each worker, and the shared memory that carries typed input |
 | `src/core/layout.ts`, `tabs.ts`, `prefs.ts`, `symbols.ts` | Which views are turned on and in which area, the open editor tabs, editor settings and the starting template, and the function or type around the cursor |
 | `src/workers/compile.worker.ts` | Runs Clang and loads the toolchain |
 | `src/workers/run.worker.ts`, `term.worker.ts`, `wasi.ts` | Run one test case and check its output; run a program in the terminal; what both share |
 | `src/workers/stdc++.h` | The stand-in `<bits/stdc++.h>` |
+| `src/workers/asan.c` | The AddressSanitizer runtime that `-fsanitize=address` programs link with |
 | `src/services/store.ts`, `workspace.ts` | Stores, and the workspace: the page's state and every action on it |
 | `src/services/judge.ts`, `compiler.ts` | Runs each case in its own worker and enforces the limits; queues and caches compiles |
 | `src/services/shell.ts`, `process.ts` | The contest terminal's commands and line editing, and a running program's input and output |
@@ -295,7 +302,7 @@ Each failure says what to do instead. To add a rule, add a test there.
 | `src/ui/styles.css` | VS Code's Dark 2026 colours, the editor's Dark+ background and text colours, and every size; the editor and terminal themes read their shared colours from it |
 | `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files and precompiles `<bits/stdc++.h>`; runs before `dev` and `build` |
 | `scripts/architecture.test.ts` | Checks the architecture rules above |
-| `src/**/*.test.ts` | Tests, each next to the code it tests. `fuzz.test.ts` throws random input at every parser and loader, `stackcheck.test.ts` compiles real programs, and the tests in `src/services/` stand in small fakes for the compiler, the workers and the browser's storage. The React components and the workers are checked only by hand in a browser |
+| `src/**/*.test.ts` | Tests, each next to the code it tests. `fuzz.test.ts` throws random input at every parser and loader, `stackcheck.test.ts` and `sanitizer.test.ts` compile real programs, and the tests in `src/services/` stand in small fakes for the compiler, the workers and the browser's storage. The React components and the workers are checked only by hand in a browser |
 | `public/_headers` | Cloudflare rules: cross-origin isolation for every page, and a year-long cache for the compiler |
 | `wrangler.toml` | Cloudflare Pages project name and output folder |
 | `.github/workflows/deploy.yml` | Tests and deploys every push to `main` |
