@@ -2,11 +2,11 @@ import type { Problem } from '../core/problem';
 import { pickNewer, savedAt, toSaved, type SavedRecord } from '../core/saved-problem';
 
 export const LOCAL_KEYS = {
-  prefs: 'algoforce.settings',
-  tabs: 'algoforce.tabs',
-  layout: 'algoforce.layout',
-  history: 'algoforce.history',
-  unsaved: 'algoforce.unsaved',
+  prefs: 'skeletal.settings',
+  tabs: 'skeletal.tabs',
+  layout: 'skeletal.layout',
+  history: 'skeletal.history',
+  unsaved: 'skeletal.unsaved',
 };
 
 export type SaveStatus = 'saved' | 'unavailable' | 'full' | 'failed';
@@ -23,7 +23,7 @@ interface Saver {
   hide: () => void;
 }
 
-const DB_NAME = 'algoforce-workspace';
+const DB_NAME = 'skeletal-workspace';
 const STORE = 'workspace';
 const KEY = 'problem';
 const OPEN_TIMEOUT_MS = 3000;

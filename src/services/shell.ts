@@ -440,7 +440,7 @@ export class Shell {
     this.remember(line);
     const steps = parse(line);
     if ('error' in steps) {
-      this.fail(`algoforce: ${steps.error}`);
+      this.fail(`skeletal: ${steps.error}`);
       this.prompt();
       return;
     }
@@ -450,7 +450,7 @@ export class Shell {
       try {
         status = await this.run(steps[i].command);
       } catch (e) {
-        status = this.fail(`algoforce: ${e instanceof Error ? e.message : String(e)}`);
+        status = this.fail(`skeletal: ${e instanceof Error ? e.message : String(e)}`);
       }
       if (status === 130) break;
     }
@@ -485,10 +485,10 @@ export class Shell {
 
   private fileSink(target: { file: string; append: boolean }): Sink | string {
     const name = withoutDotSlash(target.file);
-    if (name === SOURCE) return `algoforce: ${SOURCE} is the editor's code and can't be written here`;
-    if (!isFileName(name)) return `algoforce: ${target.file}: can't create a file with that name`;
+    if (name === SOURCE) return `skeletal: ${SOURCE} is the editor's code and can't be written here`;
+    if (!isFileName(name)) return `skeletal: ${target.file}: can't create a file with that name`;
     const files = this.host.files();
-    if (!hasFile(files, name) && Object.keys(files).length >= LIMITS.maxFiles) return `algoforce: ${name}: too many files (at most ${LIMITS.maxFiles}); rm some first`;
+    if (!hasFile(files, name) && Object.keys(files).length >= LIMITS.maxFiles) return `skeletal: ${name}: too many files (at most ${LIMITS.maxFiles}); rm some first`;
     let text = target.append ? fileText(files, name) ?? '' : '';
     const room = fileRoom(files, name);
     if (text.length > room) text = text.slice(0, room);
@@ -520,7 +520,7 @@ export class Shell {
     let stdin: string | null = null;
     if (cmd.stdin !== null) {
       stdin = this.readFile(cmd.stdin);
-      if (stdin === null) return this.fail(`algoforce: ${cmd.stdin}: No such file or directory`);
+      if (stdin === null) return this.fail(`skeletal: ${cmd.stdin}: No such file or directory`);
     }
     const sink = cmd.stdout ? this.fileSink(cmd.stdout) : this.terminalSink();
     if (typeof sink === 'string') return this.fail(sink);
@@ -627,8 +627,8 @@ export class Shell {
     const program = this.findProgram(name);
     if (program) return this.exec(program, stdin, sink);
     const plain = withoutDotSlash(name);
-    if (plain === SOURCE || hasFile(this.host.files(), plain)) return this.fail(`algoforce: ${name}: Permission denied`, 126);
-    if (name.startsWith('./')) return this.fail(`algoforce: ${name}: No such file or directory`, 127);
+    if (plain === SOURCE || hasFile(this.host.files(), plain)) return this.fail(`skeletal: ${name}: Permission denied`, 126);
+    if (name.startsWith('./')) return this.fail(`skeletal: ${name}: No such file or directory`, 127);
     const compiled = [...this.programs.keys()];
     const hint = compiled.length
       ? ` (your compiled program${compiled.length > 1 ? 's are' : ' is'} ${compiled.map((n) => `./${n}`).join(', ')})`
@@ -713,7 +713,7 @@ export class Shell {
     this.lastRun = info;
     if (!this.atLineStart && (info.killed || info.error || info.trap || info.exit)) this.out('\n');
     if (info.killed) return this.fail('^C', 130);
-    if (info.error) return this.fail(`algoforce: ${info.error}`);
+    if (info.error) return this.fail(`skeletal: ${info.error}`);
     if (info.trap) return this.fail(red(trapMessage(info.trap, program.ubsan)), info.trap.kind === 'OLE' ? 1 : 134);
     if (info.exit !== 0) this.out(`${dim(`exit code ${info.exit}`)}\n`);
     return info.exit;

@@ -25,7 +25,7 @@ const OUTER = 4;
 const STRIP = 44;
 const HEAD = 34;
 const CHROME = 35 + 28 + OUTER;
-const DRAG_TYPE = 'application/x-algoforce-view';
+const DRAG_TYPE = 'application/x-skeletal-view';
 
 interface Menu {
   view: ViewId;

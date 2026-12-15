@@ -2,8 +2,8 @@ import * as monaco from 'monaco-editor';
 import { conf, language } from 'monaco-editor/languages/definitions/cpp/cpp.js';
 import { cssColor } from './css';
 
-export const EDITOR_THEME = 'algoforce-dark-plus';
-export const CPP = 'algoforce-cpp';
+export const EDITOR_THEME = 'skeletal-dark-plus';
+export const CPP = 'skeletal-cpp';
 
 const COLOR = {
   control: 'C586C0',

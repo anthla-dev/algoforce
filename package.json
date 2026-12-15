@@ -1,5 +1,5 @@
 {
-  "name": "algoforce",
+  "name": "skeletal",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "prepare-clang": "node scripts/prepare-clang.mjs",
     "test": "vitest run",
-    "deploy": "npm run build && npx --yes wrangler@4 pages deploy dist --project-name algoforce --branch main"
+    "deploy": "npm run build && npx --yes wrangler@4 pages deploy dist --project-name skeletal --branch main"
   },
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "^0.4.2",

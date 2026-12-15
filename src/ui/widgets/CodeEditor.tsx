@@ -92,10 +92,10 @@ export function CodeEditor(props: Props) {
     editorRef.current = editor;
     monacoRef.current = monaco;
     const { KeyMod, KeyCode } = monaco;
-    editor.createContextKey('algoforceMainEditor', true);
-    editor.addCommand(KeyMod.CtrlCmd | KeyCode.Enter, () => latest.current.onRun('all'), 'algoforceMainEditor');
-    editor.addCommand(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter, () => latest.current.onRun('failing'), 'algoforceMainEditor');
-    editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => latest.current.onDownload(), 'algoforceMainEditor');
+    editor.createContextKey('skeletalMainEditor', true);
+    editor.addCommand(KeyMod.CtrlCmd | KeyCode.Enter, () => latest.current.onRun('all'), 'skeletalMainEditor');
+    editor.addCommand(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter, () => latest.current.onRun('failing'), 'skeletalMainEditor');
+    editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => latest.current.onDownload(), 'skeletalMainEditor');
     applyIndent(editor, latest.current.prefs.tabSize);
     showValue(editor, latest.current.value);
     trackCursor(editor, (cursor) => latest.current.onCursor(cursor));
@@ -135,7 +135,7 @@ export function CodeEditor(props: Props) {
     if (!monaco || !model) return;
     monaco.editor.setModelMarkers(
       model,
-      'algoforce',
+      'skeletal',
       markers.map((d) => ({
         startLineNumber: d.line,
         startColumn: d.column,

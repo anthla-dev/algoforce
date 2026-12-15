@@ -1,10 +1,10 @@
-# AlgoForce
+# Skeletal
 
 A browser IDE for Codeforces-style problems. Write C++ next to your test cases, press Run, and get a verdict for each case (AC, WA, TLE, MLE, RE, OLE, CE) with run time, memory, and a diff around the first mismatch.
 
 Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and your code and test cases are saved in the browser, so a reload picks up where you left off. The page looks like VS Code 1.150 with its default Dark 2026 theme, and the code editor uses VS Code's Dark+ colours: the same editor font, syntax colours and layout, with the test cases, the compiler output and a contest terminal in tabs you can drag wherever you like. The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
 
-Live site: https://algoforce.pages.dev
+Live site: https://skeletal.pages.dev
 
 ## Using it
 
@@ -91,10 +91,10 @@ Run each command from the repository folder, one at a time.
 4. Create the Pages project. You only do this once:
 
    ```bash
-   npx wrangler@4 pages project create algoforce --production-branch main
+   npx wrangler@4 pages project create skeletal --production-branch main
    ```
 
-   If the name `algoforce` is taken, pick another and use it in three places: this command, `name` in `wrangler.toml`, and `--project-name` in the `deploy` script in `package.json`.
+   If the name `skeletal` is taken, pick another and use it in three places: this command, `name` in `wrangler.toml`, and `--project-name` in the `deploy` script in `package.json`.
 
 5. Build and upload the site:
 
@@ -109,7 +109,7 @@ Run each command from the repository folder, one at a time.
 Open the site and press Run. The first Run downloads about 26 MB of compiler, then 16 MB (C++20) or 18 MB (C++23) of precompiled header. Later visits load both from the browser's cache. To confirm the cache rule is active:
 
 ```bash
-curl -sI https://algoforce.pages.dev/clang/22.0.0-git20695-13/llvm.core.wasm.bin
+curl -sI https://skeletal.pages.dev/clang/22.0.0-git20695-13/llvm.core.wasm.bin
 ```
 
 The response should include `cache-control: public, max-age=31536000, immutable`. The folder name is the version of the `@yowasp/clang` package.
@@ -117,7 +117,7 @@ The response should include `cache-control: public, max-age=31536000, immutable`
 Typing input into a running program in the terminal needs the page to be cross-origin isolated. To confirm those headers are served:
 
 ```bash
-curl -sI https://algoforce.pages.dev/ | grep -i cross-origin
+curl -sI https://skeletal.pages.dev/ | grep -i cross-origin
 ```
 
 The response should include `cross-origin-opener-policy: same-origin` and `cross-origin-embedder-policy: require-corp`.
@@ -151,7 +151,7 @@ npm run build
 Then upload it:
 
 ```bash
-npx wrangler@4 pages deploy dist --project-name algoforce --branch preview
+npx wrangler@4 pages deploy dist --project-name skeletal --branch preview
 ```
 
 Wrangler prints a separate preview address.

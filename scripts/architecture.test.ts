@@ -179,7 +179,7 @@ describe('architecture', () => {
       const text = readFileSync(path, 'utf8');
       if (/\/\*|<!--/.test(text)) violations.push(`${rel(path)} has a comment`);
     }
-    expect(violations, 'AlgoForce has no comments. Say it with a name, a type or a test; if the code must obey it, add a check to this file.').toEqual([]);
+    expect(violations, 'Skeletal has no comments. Say it with a name, a type or a test; if the code must obey it, add a check to this file.').toEqual([]);
   });
 
   it('keeps src/ to the four layers, main.tsx and type declarations', () => {
