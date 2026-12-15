@@ -1,5 +1,5 @@
 import { SOURCE, isCpp, isFileName, withoutDotSlash } from './files';
-import { LIBRARY_FLAGS, PROGRAM, asanFlags, memoryFlags } from './toolchain';
+import { GCC_EXTENSION_FLAGS, LIBRARY_FLAGS, PROGRAM, asanFlags, memoryFlags } from './toolchain';
 import type { Standard } from './problem';
 
 export const COMPILERS = ['g++', 'c++', 'gcc', 'clang++'];
@@ -16,6 +16,7 @@ const UNSUPPORTED_SANITIZERS = new Set(['leak', 'thread', 'memory', 'hwaddress',
 const DROP = /^(-static|-pipe|-s|-l.*|-fexceptions|-fno-sanitize-recover.*|-fsanitize-recover.*|-Wl,.*|-march=.*|-mtune=.*)$/;
 const TAKES_VALUE = new Set(['-D', '-U', '-I', '-include', '-isystem']);
 const NOT_A_PROGRAM = /^-(c|S|E|M|MM|MD|MMD|shared)$/;
+const WANTS_VLA_WARNING = /^-(W?pedantic|pedantic-errors|W(error=)?vla(-cxx-extension)?)$/;
 
 export function planCompile(
   command: string,
@@ -33,6 +34,7 @@ export function planCompile(
   let asan = false;
   let debug = false;
   let assertions = false;
+  let vlaWarning = false;
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -76,6 +78,7 @@ export function planCompile(
     } else {
       if (a === '-D_GLIBCXX_DEBUG' || a === '-D_GLIBCXX_DEBUG_PEDANTIC') debug = true;
       if (a === '-D_GLIBCXX_ASSERTIONS') assertions = true;
+      if (WANTS_VLA_WARNING.test(a)) vlaWarning = true;
       flags.push(a);
     }
   }
@@ -90,7 +93,7 @@ export function planCompile(
   return {
     source,
     args: [
-      'clang++', source, '-o', PROGRAM, '-Wno-unknown-warning-option', ...extra, ...flags,
+      'clang++', source, '-o', PROGRAM, '-Wno-unknown-warning-option', ...extra, ...flags, ...(vlaWarning ? [] : GCC_EXTENSION_FLAGS),
       ...LIBRARY_FLAGS, '-fcolor-diagnostics', '-fansi-escape-codes', ...(asan ? asanFlags(opts.memoryMb) : memoryFlags(opts.memoryMb)),
     ],
     output,

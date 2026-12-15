@@ -10,6 +10,8 @@ export const PROGRAM = 'main.wasm';
 
 export const LIBRARY_FLAGS = ['-fno-exceptions', '-I.', '-lc-printscan-long-double'];
 
+export const GCC_EXTENSION_FLAGS = ['-Wno-vla-cxx-extension'];
+
 export const memoryFlags = (memoryMb: number) => [
   `-Wl,-z,stack-size=${stackMb(memoryMb) * MB}`,
   `-Wl,--max-memory=${maxMemoryBytes(memoryMb)}`,
@@ -41,6 +43,6 @@ export const asanFlags = (memoryMb: number) => {
 
 export const clangArgs = (memoryMb: number, std: Standard) => [
   'clang++', SOURCE, '-o', PROGRAM, `-std=${std}`,
-  '-O2', '-flto=thin', '-Wall', '-Wextra', '-DONLINE_JUDGE', ...LIBRARY_FLAGS,
+  '-O2', '-flto=thin', '-Wall', '-Wextra', ...GCC_EXTENSION_FLAGS, '-DONLINE_JUDGE', ...LIBRARY_FLAGS,
   ...memoryFlags(memoryMb),
 ];

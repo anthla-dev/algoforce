@@ -46,6 +46,7 @@ Live site: https://skeletal.pages.dev
 - **Terminal commands.** The editor's code is the file `main.cpp`. Type `help` in the terminal for a summary.
   - `g++ main.cpp -o main -O2 -Wall -Wextra -Wconversion ...` compiles with your flags. `gcc`, `c++` and `clang++` work too. Without `-std=`, it uses the standard picked next to the problem name. It compiles with the same in-browser Clang as **Run**, so:
     - GCC-only warnings (`-Wlogical-op`, `-Wduplicated-cond`) are skipped without complaint, and `-Wshift-overflow=2` becomes `-Wshift-overflow`;
+    - variable-length arrays such as `int a[n]` compile without a warning, as with g++, here and on **Run**. `-pedantic` or `-Wvla` warns about them, as g++ does;
     - `-D_GLIBCXX_DEBUG` and `-D_GLIBCXX_ASSERTIONS` also turn on libc++'s checks, which stop the program with a message on an out-of-bounds index;
     - `-fsanitize=undefined` stops the program on undefined behavior such as signed overflow;
     - `-fsanitize=address` catches out-of-bounds reads and writes on the heap, the stack and globals, use after free or after scope, double free and null pointers. It prints a report like GCC's: the kind of bug, the access, the functions it happened in, and which array or variable it hit, then exits with code 1. It works with `-fsanitize=undefined`. It has no allocation stack traces, line numbers or leak check, and it compiles a few seconds slower because it can't use the precompiled header. `-fsanitize=leak` and `-fsanitize=thread` aren't available and are skipped with a note;

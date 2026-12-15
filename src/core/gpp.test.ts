@@ -1,8 +1,39 @@
 import { describe, expect, it } from 'vitest';
+import * as yowasp from '@yowasp/clang';
+import STDCXX_H from '../workers/stdc++.h?raw';
 import { planCompile } from './gpp';
-import { ASAN_RUNTIME, asanShadowBytes } from './toolchain';
+import { ASAN_RUNTIME, asanShadowBytes, clangArgs } from './toolchain';
+
+type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<string, unknown>>;
+const { runClang } = yowasp as unknown as { runClang: RunClang };
 
 const opts = { memoryMb: 256, std: 'c++23' as const };
+
+const gppArgs = (...argv: string[]) => {
+  const plan = planCompile('g++', ['main.cpp', ...argv], opts);
+  if ('error' in plan) throw new Error(plan.error);
+  return plan.args;
+};
+
+const VLA_SOURCE = `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+  int n;
+  cin >> n;
+  int a[n];
+  vector<int> adj[n];
+  for (int i = 0; i < n; i++) { cin >> a[i]; adj[i].push_back(a[i]); }
+  cout << adj[n - 1].size() << '\\n';
+}
+`;
+
+async function diagnostics(args: string[]): Promise<string> {
+  let log = '';
+  const sink = (b: Uint8Array | null) => { if (b) log += new TextDecoder().decode(b); };
+  await runClang([...args, '-fsyntax-only', '-Wno-unused-command-line-argument', '-fno-color-diagnostics'],
+    { 'main.cpp': VLA_SOURCE, bits: { 'stdc++.h': STDCXX_H } }, { stdout: sink, stderr: sink });
+  return log;
+}
 
 describe('planCompile', () => {
   it("maps tourist's command to Clang", () => {
@@ -16,7 +47,7 @@ describe('planCompile', () => {
     expect(plan.args.slice(0, 5)).toEqual(['clang++', 'main.cpp', '-o', 'main.wasm', '-Wno-unknown-warning-option']);
     for (const f of ['-std=c++23', '-O2', '-Wall', '-Wfloat-equal', '-Wconversion', '-Wlogical-op', '-Wshift-overflow', '-Wduplicated-cond',
       '-D_GLIBCXX_DEBUG', '-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG', '-fsanitize=address,undefined', '-fsanitize-trap=all', ASAN_RUNTIME,
-      '-fstack-protector', '-fno-exceptions', '-fcolor-diagnostics']) expect(plan.args).toContain(f);
+      '-fstack-protector', '-fno-exceptions', '-fcolor-diagnostics', '-Wno-vla-cxx-extension']) expect(plan.args).toContain(f);
     for (const f of ['-Wl,--stack=268435456', '-Wshift-overflow=2', '-fno-sanitize-recover', '-DONLINE_JUDGE']) expect(plan.args).not.toContain(f);
   });
 
@@ -82,4 +113,23 @@ describe('planCompile', () => {
     expect(planCompile('g++', ['main.cpp', '-o'], opts)).toEqual({ error: "g++: error: missing filename after '-o'" });
     expect(planCompile('g++', ['main.cpp', '-c'], opts)).toEqual({ error: "g++: error: -c isn't supported here; compile straight to a program with -o" });
   });
+
+  it('takes variable-length arrays quietly, as g++ does, unless -pedantic or -Wvla asks', () => {
+    const quiet = gppArgs('-Wall', '-Wextra', '-Werror');
+    expect(quiet.indexOf('-Wno-vla-cxx-extension')).toBeGreaterThan(quiet.indexOf('-Werror'));
+    for (const f of ['-pedantic', '-Wpedantic', '-pedantic-errors', '-Wvla', '-Werror=vla']) expect(gppArgs('-Wall', f)).not.toContain('-Wno-vla-cxx-extension');
+  });
+});
+
+describe('variable-length arrays', () => {
+  it('compile without a warning on Run and with g++ -Wall -Wextra, like g++', async () => {
+    expect(await diagnostics(clangArgs(256, 'c++23'))).toBe('');
+    expect(await diagnostics(gppArgs('-O2', '-Wall', '-Wextra', '-Werror'))).toBe('');
+  }, 120_000);
+
+  it('warn when g++ is given -pedantic or -Wvla', async () => {
+    for (const f of ['-pedantic', '-Wvla']) {
+      expect(await diagnostics(gppArgs('-Wall', f))).toMatch(/main\.cpp:6:9: warning: variable length arrays in C\+\+ are a Clang extension \[-Wvla-cxx-extension\]/);
+    }
+  }, 120_000);
 });
