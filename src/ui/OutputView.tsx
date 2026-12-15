@@ -2,9 +2,21 @@ import { countDiagnostics } from '../core/diagnostics';
 import { plural } from '../core/format';
 import type { CompileResult } from '../core/run';
 
-export function OutputView({ compile, onJump }: { compile: CompileResult | null; onJump: (line: number) => void }) {
+interface Props {
+  compile: CompileResult | null;
+  canRun: boolean;
+  onJump: (line: number) => void;
+}
+
+export function OutputView({ compile, canRun, onJump }: Props) {
   const { errors, warnings } = countDiagnostics(compile?.diagnostics ?? []);
-  if (!compile) return <p className="view-empty">Press Run, and compiler warnings and errors show up here.</p>;
+  if (!compile) {
+    return (
+      <p className="view-empty">
+        {canRun ? 'Press Run, and compiler warnings and errors show up here.' : 'Run is off because Test cases is turned off in Settings. Turn it on, press Run, and compiler warnings and errors show up here.'}
+      </p>
+    );
+  }
   return (
     <>
       <p className={`output-summary${compile.ok ? '' : ' failed'}`}>

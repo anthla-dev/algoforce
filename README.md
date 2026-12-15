@@ -20,7 +20,7 @@ Live site: https://skeletal.pages.dev
 - **Settings** (top right) holds three kinds of options. Each group has **Reset to defaults**, which is greyed out when nothing in it has changed.
   - For the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact). These are saved with the problem. Resetting them leaves the code, the cases and the name alone.
   - For the editor: autocomplete suggestions, automatic closing of brackets and quotes, tab size (2 or 4 spaces), font size, and the starting template. **Edit template** opens a window where you can change the code new problems start with, then **Save** it or **Restore default**. These are remembered in this browser. Resetting asks first if you have a custom template.
-  - The layout: **Reset to defaults** puts the Explorer back on the left, the test cases on the right, and the output and terminal at the bottom.
+  - The panels: switches to turn off **Test cases**, **Output** and **Terminal** if you don't use them. The editor and the Explorer always stay. A panel you turn off is gone everywhere: Ctrl/⌘ + Enter doesn't run with Test cases off, a failed compile doesn't open Output when it's off, Ctrl + ` does nothing with Terminal off, and the status bar leaves out what it would show. Turning off Test cases stops a run in progress, and turning off Terminal stops whatever is running in it. A panel you turn back on comes back in its usual place. These switches are remembered in this browser. **Reset to defaults** turns every panel back on and puts the Explorer back on the left, the test cases on the right, and the output and terminal at the bottom; **Reset layout** on a tab's right-click menu moves the panels back but leaves the switches alone.
 - **Download .cpp** saves the editor's code as a file named after the problem, or `solution.cpp` if it has no name, ready to submit.
 - **New problem** clears the code, the cases, the files and the problem's settings. If there is anything to lose, it asks first. It also stops anything running in the terminal, forgets compiled programs, and starts the editor's undo history afresh, so nothing from the old problem can come back.
 - **Your work is saved in this browser.** The code, the cases, the problem's name and its settings are saved as you type, and come back when you reload or reopen the site. Run results aren't kept, so run again after a reload.
@@ -41,7 +41,7 @@ Live site: https://skeletal.pages.dev
   - **Moving views.** Drag a tab onto another tab to put it there, or within its own row to reorder. Drag it near the left, right or bottom edge of the editor to open it in that side bar or panel. You can also right-click a tab and choose where to move it. The terminal keeps everything on it when it moves.
   - **Folding.** The arrow at the right of each tab row folds that area away: the bottom panel folds down to its tabs, and a side bar folds to a strip of icons. Click an icon to open it again. Dragging an edge resizes an area, and dragging it most of the way closed folds it.
   - Ctrl + ` shows the terminal wherever it is, and pressing it again folds that area. The layout is remembered in this browser.
-- **The status bar** at the bottom shows the compiler's error and warning counts and the last result. Click either to show its view. On the right are the cursor's line and column, the tab size and the C++ standard.
+- **The status bar** at the bottom shows the compiler's error and warning counts and the last result. Click either to show its view. With Output turned off the counts stay but can't be clicked, and with Test cases turned off the last result isn't shown. On the right are the cursor's line and column, the tab size and the C++ standard.
 - **Looks like VS Code.** The page uses VS Code's Dark 2026 colours and the code editor uses VS Code's Dark+ theme, with syntax colours that match what VS Code shows for C++ in Dark+ with the C/C++ extension. The editor uses VS Code's default font for your system (Consolas on Windows, Menlo on macOS, Droid Sans Mono on Linux) at its default size (14 px, or 12 px on macOS) and line height, with the same gutter, breadcrumbs, minimap and sticky scroll. The terminal uses the same font. Sizes and colours were checked against VS Code 1.150 itself, side by side in the same window size: the panels, tabs, status bar and editor line up to the pixel.
 - **Terminal commands.** The editor's code is the file `main.cpp`. Type `help` in the terminal for a summary.
   - `g++ main.cpp -o main -O2 -Wall -Wextra -Wconversion ...` compiles with your flags. `gcc`, `c++` and `clang++` work too. Without `-std=`, it uses the standard picked next to the problem name. It compiles with the same in-browser Clang as **Run**, so:
@@ -254,7 +254,7 @@ core ← services ← ui
 
 `src/main.tsx` loads the saved work, creates the workspace and renders the page.
 
-State lives in stores (`src/services/store.ts`). `src/services/workspace.ts` makes one each for the problem, the run, the editor settings, the layout, the editor tabs and the cursor, saves them, and holds the actions that change them. Components read a store with `useStore` and call workspace actions. They keep only view state, such as which dialog is open, and ask before anything that can't be undone.
+State lives in stores (`src/services/store.ts`). `src/services/workspace.ts` makes one each for the problem, the run, the editor settings, the panel switches, the layout, the editor tabs and the cursor, saves them, and holds the actions that change them. Components read a store with `useStore` and call workspace actions. They keep only view state, such as which dialog is open, and ask before anything that can't be undone.
 
 `scripts/architecture.test.ts` checks these rules in every `npm test`, so a change that breaks one fails the tests and stops the deploy:
 
@@ -281,7 +281,7 @@ Each failure says what to do instead. To add a rule, add a test there.
 | `src/core/toolchain.ts`, `pch.ts`, `stackcheck.ts` | Compiler flags, when a compile can use the precompiled header, and the stack-overflow check added to compiled programs |
 | `src/core/gpp.ts`, `command.ts` | Turning a `g++` command line into Clang arguments, and parsing terminal commands |
 | `src/core/protocol.ts`, `tty.ts` | The messages to and from each worker, and the shared memory that carries typed input |
-| `src/core/layout.ts`, `tabs.ts`, `prefs.ts`, `symbols.ts` | Which views are in which area, the open editor tabs, editor settings and the starting template, and the function or type around the cursor |
+| `src/core/layout.ts`, `tabs.ts`, `prefs.ts`, `symbols.ts` | Which views are turned on and in which area, the open editor tabs, editor settings and the starting template, and the function or type around the cursor |
 | `src/workers/compile.worker.ts` | Runs Clang and loads the toolchain |
 | `src/workers/run.worker.ts`, `term.worker.ts`, `wasi.ts` | Run one test case and check its output; run a program in the terminal; what both share |
 | `src/workers/stdc++.h` | The stand-in `<bits/stdc++.h>` |

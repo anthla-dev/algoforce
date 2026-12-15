@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from './command';
 import { SOURCE, fileRoom, fileText, hasFile, isFileName, nameProblem } from './files';
 import { planCompile } from './gpp';
-import { AREAS, VIEWS, defaultLayout, normalizeLayout } from './layout';
+import { AREAS, OPTIONAL_VIEWS, VIEWS, defaultLayout, isEnabled, normalizeEnabledViews, normalizeLayout } from './layout';
 import { LIMITS } from './limits';
 import { freshProblem } from './problem';
 import { restoreProblem } from './saved-problem';
@@ -157,12 +157,13 @@ describe('fuzz: file names', () => {
 });
 
 describe('fuzz: saved layouts', () => {
-  it('always puts every view in exactly one area, with sane sizes', () => {
+  it('always puts every turned-on view in exactly one area, with sane sizes', () => {
     const r = rng(5);
     for (let i = 0; i < 20000; i++) {
-      const l = normalizeLayout(r() < 0.3 ? defaultLayout(1280) : randomValue(r), 1280);
+      const enabled = normalizeEnabledViews(r() < 0.5 ? Object.fromEntries(OPTIONAL_VIEWS.map((v) => [v, r() < 0.6])) : randomValue(r));
+      const l = normalizeLayout(r() < 0.3 ? defaultLayout(1280) : randomValue(r), 1280, enabled);
       const all = AREAS.flatMap((id) => l[id].views);
-      expect([...all].sort()).toEqual([...VIEWS].sort());
+      expect([...all].sort()).toEqual(VIEWS.filter((v) => isEnabled(enabled, v)).sort());
       for (const id of AREAS) {
         const a = l[id];
         expect(a.active === null ? a.views.length === 0 : a.views.includes(a.active)).toBe(true);

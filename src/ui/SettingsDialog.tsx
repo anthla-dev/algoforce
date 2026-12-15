@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { defaultLayout, sameLayout } from '../core/layout';
+import { OPTIONAL_VIEWS, allEnabled, defaultLayout, sameLayout, type OptionalView } from '../core/layout';
 import { LIMITS } from '../core/limits';
 import { FONT_SIZE, TAB_SIZES, samePrefs } from '../core/prefs';
 import { CHECKERS, isChecker, settingsAreDefault } from '../core/problem';
@@ -57,6 +57,12 @@ interface Props {
   onClose: () => void;
 }
 
+const VIEW_SWITCHES: Record<OptionalView, string> = {
+  cases: 'Test cases: run your code against each case',
+  output: 'Output: the compiler’s warnings and errors from Run',
+  terminal: 'Terminal: compile and run your code with commands',
+};
+
 function GroupHead({ id, title, isDefault, onReset, what }: { id: string; title: string; isDefault: boolean; onReset: () => void; what: string }) {
   return (
     <div className="group-head">
@@ -80,6 +86,7 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
   const problem = useStore(workspace.problem);
   const prefs = useStore(workspace.prefs);
   const layout = useStore(workspace.layout);
+  const views = useStore(workspace.views);
   useModal(ref, open);
 
   const onProblemChange = workspace.edit;
@@ -170,11 +177,18 @@ export function SettingsDialog({ workspace, open, onEditTemplate, onClose }: Pro
         </section>
 
         <section className="settings-group" aria-labelledby="settings-layout">
-          <GroupHead id="settings-layout" title="Layout" isDefault={sameLayout(layout, defaultLayout(window.innerWidth))} onReset={workspace.resetLayout} what="panel layout" />
+          <GroupHead id="settings-layout" title="Panels" isDefault={allEnabled(views) && sameLayout(layout, defaultLayout(window.innerWidth))}
+            onReset={workspace.resetPanels} what="panels and their layout" />
           <p className="settings-note">
-            Drag the Test cases, Output and Terminal tabs to move them between the left, right and bottom, or right-click a tab.
-            The arrow on each one folds it away.
+            Remembered in this browser. Turn off the panels you don’t use; the editor and the Explorer always stay.
+            Drag a panel’s tab to move it between the left, right and bottom, or right-click it. The arrow on each one folds it away.
           </p>
+          {OPTIONAL_VIEWS.map((view) => (
+            <label key={view} className="check">
+              <input type="checkbox" checked={views[view]} onChange={(e) => workspace.setViewEnabled(view, e.target.checked)} />
+              {VIEW_SWITCHES[view]}
+            </label>
+          ))}
         </section>
       </div>
     </dialog>

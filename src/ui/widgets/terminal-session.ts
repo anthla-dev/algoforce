@@ -112,6 +112,9 @@ export function start(workspace: Workspace): Promise<void> {
     });
     shell = s;
     workspace.generation.subscribe(() => s.newProblem());
+    workspace.views.subscribe(() => {
+      if (!workspace.views.get().terminal) s.stop();
+    });
     t.onData((data) => s.receive(data));
     s.start();
   })();

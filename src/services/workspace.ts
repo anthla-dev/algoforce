@@ -1,5 +1,7 @@
 import { SOURCE, downloadName, fileText, nextInputName } from '../core/files';
-import { defaultLayout, normalizeLayout, reveal, type ViewId } from '../core/layout';
+import {
+  ALL_VIEWS, defaultLayout, isEnabled, normalizeEnabledViews, normalizeLayout, reveal, withViews, type OptionalView, type ViewId,
+} from '../core/layout';
 import { LIMITS } from '../core/limits';
 import { defaultPrefs, normalizePrefs, startPosition, startingCode, type EditorPrefs } from '../core/prefs';
 import {
@@ -41,7 +43,8 @@ export const DEFAULT_PREFS = defaultPrefs(DEFAULT_FONT_SIZE);
 
 export function createWorkspace(saved: SavedWorkspace) {
   const prefs = persist(createStore(normalizePrefs(readLocal(LOCAL_KEYS.prefs), DEFAULT_PREFS)), (p) => writeLocal(LOCAL_KEYS.prefs, p));
-  const layout = persist(createStore(normalizeLayout(readLocal(LOCAL_KEYS.layout), window.innerWidth)), (l) => writeLocal(LOCAL_KEYS.layout, l));
+  const views = persist(createStore(normalizeEnabledViews(readLocal(LOCAL_KEYS.views))), (v) => writeLocal(LOCAL_KEYS.views, v));
+  const layout = persist(createStore(normalizeLayout(readLocal(LOCAL_KEYS.layout), window.innerWidth, views.get())), (l) => writeLocal(LOCAL_KEYS.layout, l));
   const tabs = persist(createStore(normalizeTabs(readLocal(LOCAL_KEYS.tabs))), (t) => writeLocal(LOCAL_KEYS.tabs, t));
   const saveStatus = createStore<SaveStatus>(saved.available ? 'saved' : 'unavailable');
   const saver = createSaver(saved.available, saveStatus.set, savedAt(saved.saved));
@@ -64,7 +67,13 @@ export function createWorkspace(saved: SavedWorkspace) {
 
   const edit = (patch: Partial<Problem>) => problem.update((p) => ({ ...p, ...patch }));
   const revealInEditor = (at: Reveal | null) => editor.update((e) => ({ ...e, reveal: at }));
-  const showView = (view: ViewId) => layout.update((l) => reveal(l, view));
+  const showView = (view: ViewId) => {
+    if (!isEnabled(views.get(), view)) return false;
+    layout.update((l) => reveal(l, view));
+    return true;
+  };
+
+  const resetLayout = () => layout.set(withViews(defaultLayout(window.innerWidth), views.get()));
 
   const setFile = (name: string, text: string | null) => problem.update((p) => withFile(p, name, text));
 
@@ -91,6 +100,7 @@ export function createWorkspace(saved: SavedWorkspace) {
     problem,
     saveStatus,
     prefs,
+    views,
     layout,
     tabs,
     run,
@@ -113,6 +123,7 @@ export function createWorkspace(saved: SavedWorkspace) {
     },
 
     runCases(scope: RunScope) {
+      if (!views.get().cases) return;
       const p = problem.get();
       const tests = casesToRun(p.tests, run.get().cases, scope);
       if (!tests.length) return;
@@ -168,8 +179,18 @@ export function createWorkspace(saved: SavedWorkspace) {
       revealInEditor({ line });
     },
 
-    resetLayout() {
-      layout.set(defaultLayout(window.innerWidth));
+    resetLayout,
+
+    setViewEnabled(view: OptionalView, on: boolean) {
+      if (view === 'cases' && !on) active?.handle.cancel();
+      views.update((v) => ({ ...v, [view]: on }));
+      layout.update((l) => withViews(l, views.get()));
+      if (on) showView(view);
+    },
+
+    resetPanels() {
+      views.set(ALL_VIEWS);
+      resetLayout();
     },
 
     addCase(): string {

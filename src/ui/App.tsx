@@ -35,6 +35,7 @@ export function App({ workspace }: { workspace: Workspace }) {
   const problem = useStore(workspace.problem);
   const prefs = useStore(workspace.prefs);
   const layout = useStore(workspace.layout);
+  const views = useStore(workspace.views);
   const compile = useStore(workspace.run, (r) => r.compile);
   const editor = useStore(workspace.editor);
   const generation = useStore(workspace.generation);
@@ -48,8 +49,7 @@ export function App({ workspace }: { workspace: Workspace }) {
   const { errors, warnings } = countDiagnostics(compile?.diagnostics ?? NO_MARKERS);
 
   const showView = (view: ViewId) => {
-    workspace.showView(view);
-    if (view === 'terminal') terminal.show(workspace);
+    if (workspace.showView(view) && view === 'terminal') terminal.show(workspace);
   };
 
   const deleteFile = (name: string) => {
@@ -58,7 +58,7 @@ export function App({ workspace }: { workspace: Workspace }) {
   };
 
   useEventListener(window, 'keydown', (e) => {
-    if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote' && !dialogOpen()) {
+    if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote' && workspace.views.get().terminal && !dialogOpen()) {
       e.preventDefault();
       const l = workspace.layout.get();
       if (isVisible(l, 'terminal')) workspace.layout.set(setArea(l, areaOf(l, 'terminal'), { open: false }));
@@ -79,7 +79,7 @@ export function App({ workspace }: { workspace: Workspace }) {
     if (view === 'files') {
       return <FilesView files={problem.files} active={active} onOpen={workspace.openFile} onRename={workspace.renameFile} onDelete={deleteFile} check={checkName} />;
     }
-    if (view === 'output') return <OutputView compile={compile} onJump={workspace.jumpTo} />;
+    if (view === 'output') return <OutputView compile={compile} canRun={views.cases} onJump={workspace.jumpTo} />;
     if (view === 'terminal') return <TerminalView workspace={workspace} visible={visible} fontSize={prefs.fontSize} />;
     return <CasesView workspace={workspace} cards={cards} onAdd={addCase} />;
   };

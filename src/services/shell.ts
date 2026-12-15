@@ -146,6 +146,10 @@ export class Shell {
   newProblem() {
     this.problem++;
     this.programs.clear();
+    this.stop();
+  }
+
+  stop() {
     this.pending = '';
     if (this.input) {
       this.input.line = '';

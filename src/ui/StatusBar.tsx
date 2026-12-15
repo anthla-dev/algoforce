@@ -44,6 +44,7 @@ function Position({ workspace, language }: Props) {
 }
 
 export function StatusBar({ workspace, language }: Props) {
+  const views = useStore(workspace.views);
   const run = useStore(workspace.run);
   const tests = useStore(workspace.problem, (p) => p.tests);
   const { errors, warnings } = countDiagnostics(run.compile?.diagnostics ?? []);
@@ -51,12 +52,20 @@ export function StatusBar({ workspace, language }: Props) {
   return (
     <footer className="status-bar">
       <div className="status-side">
-        <button type="button" className="status-item" onClick={() => workspace.showView('output')} title="Show the compiler output" aria-label={`${errors} errors, ${warnings} warnings. Show the compiler output`}>
-          <Icon name="error" /> {errors} <Icon name="warning" /> {warnings}
-        </button>
-        <button type="button" className={`status-item${test.tone ? ` status-${test.tone}` : ''}`} onClick={() => workspace.showView('cases')} title="Show the test cases">
-          <Icon name={test.icon} className={test.icon === 'loading' ? 'spin' : ''} /> {test.text}
-        </button>
+        {views.output ? (
+          <button type="button" className="status-item" onClick={() => workspace.showView('output')} title="Show the compiler output" aria-label={`${errors} errors, ${warnings} warnings. Show the compiler output`}>
+            <Icon name="error" /> {errors} <Icon name="warning" /> {warnings}
+          </button>
+        ) : (
+          <span className="status-item" title={`${errors} errors, ${warnings} warnings`}>
+            <Icon name="error" /> {errors} <Icon name="warning" /> {warnings}
+          </span>
+        )}
+        {views.cases && (
+          <button type="button" className={`status-item${test.tone ? ` status-${test.tone}` : ''}`} onClick={() => workspace.showView('cases')} title="Show the test cases">
+            <Icon name={test.icon} className={test.icon === 'loading' ? 'spin' : ''} /> {test.text}
+          </button>
+        )}
       </div>
       <div className="status-side">
         <Position workspace={workspace} language={language} />

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { areaOf, defaultLayout, isVisible, moveView, normalizeLayout, reveal } from './layout';
+import {
+  ALL_VIEWS, AREAS, areaOf, defaultLayout, isVisible, moveView, normalizeEnabledViews, normalizeLayout, reveal, withViews,
+} from './layout';
 
 const WIDTH = 1280;
 
@@ -16,7 +18,7 @@ describe('layout', () => {
       left: { views: [], active: null, open: true, size: 300 },
       right: { views: ['cases'], active: 'cases', open: true, size: 500 },
       bottom: { views: ['output', 'terminal'], active: 'terminal', open: true, size: 240 },
-    }, WIDTH);
+    }, WIDTH, ALL_VIEWS);
     expect(l.left).toMatchObject({ views: ['files'], active: 'files', open: false });
     expect(l.right.open).toBe(true);
   });
@@ -64,7 +66,7 @@ describe('layout', () => {
       left: { views: ['terminal', 'bogus', 'terminal'], active: 'nope', open: false, size: 5 },
       right: { views: ['terminal'], size: 400 },
       bottom: 'broken',
-    }, WIDTH);
+    }, WIDTH, ALL_VIEWS);
     expect(l.left).toMatchObject({ views: ['terminal', 'files'], active: 'terminal', open: false });
     expect(l.left.size).toBe(defaultLayout(WIDTH).left.size);
     expect(l.right).toMatchObject({ views: ['cases'], active: 'cases', size: 400 });
@@ -73,11 +75,40 @@ describe('layout', () => {
   });
 
   it('uses the default layout when nothing usable was saved', () => {
-    for (const saved of [undefined, null, 'text', 3]) expect(normalizeLayout(saved, WIDTH)).toEqual(defaultLayout(WIDTH));
+    for (const saved of [undefined, null, 'text', 3]) expect(normalizeLayout(saved, WIDTH, ALL_VIEWS)).toEqual(defaultLayout(WIDTH));
   });
 
   it('accepts its own output unchanged', () => {
     const l = moveView(moveView(defaultLayout(WIDTH), 'terminal', 'left'), 'cases', 'bottom', 1);
-    expect(normalizeLayout(JSON.parse(JSON.stringify(l)), WIDTH)).toEqual(l);
+    expect(normalizeLayout(JSON.parse(JSON.stringify(l)), WIDTH, ALL_VIEWS)).toEqual(l);
+  });
+
+  it('leaves turned-off views out and keeps the rest where they were', () => {
+    const l = withViews(moveView(defaultLayout(WIDTH), 'terminal', 'left'), { cases: false, output: true, terminal: false });
+    expect(l.left).toMatchObject({ views: ['files'], active: 'files' });
+    expect(l.right).toMatchObject({ views: [], active: null });
+    expect(l.bottom).toMatchObject({ views: ['output'], active: 'output' });
+  });
+
+  it('puts a view that is turned back on in its home area', () => {
+    const off = withViews(defaultLayout(WIDTH), { cases: true, output: true, terminal: false });
+    expect(off.bottom).toMatchObject({ views: ['output'], active: 'output' });
+    const on = reveal(withViews(moveView(off, 'output', 'right'), ALL_VIEWS), 'terminal');
+    expect(on.bottom).toMatchObject({ views: ['terminal'], active: 'terminal', open: true });
+    expect(on.right.views).toEqual(['cases', 'output']);
+  });
+
+  it('remembers turned-off views across a reload, and keeps the Explorer', () => {
+    const enabled = { cases: false, output: false, terminal: true };
+    const saved = JSON.parse(JSON.stringify(withViews(defaultLayout(WIDTH), enabled)));
+    const l = normalizeLayout(saved, WIDTH, enabled);
+    expect(AREAS.flatMap((id) => l[id].views).sort()).toEqual(['files', 'terminal']);
+    expect(l.bottom.active).toBe('terminal');
+    expect(normalizeLayout(undefined, WIDTH, { cases: false, output: false, terminal: false }).bottom.views).toEqual([]);
+  });
+
+  it('keeps every view on unless the saved switches turn it off', () => {
+    for (const saved of [undefined, null, 'text', [], { cases: 'no' }, { cases: 0 }]) expect(normalizeEnabledViews(saved)).toEqual(ALL_VIEWS);
+    expect(normalizeEnabledViews({ cases: false, terminal: false, files: false })).toEqual({ cases: false, output: true, terminal: false });
   });
 });

@@ -5,6 +5,7 @@ export const LOCAL_KEYS = {
   prefs: 'skeletal.settings',
   tabs: 'skeletal.tabs',
   layout: 'skeletal.layout',
+  views: 'skeletal.views',
   history: 'skeletal.history',
   unsaved: 'skeletal.unsaved',
 };
