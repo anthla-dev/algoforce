@@ -295,6 +295,7 @@ Each failure says what to do instead. To add a rule, add a test there.
 | `src/ui/styles.css` | VS Code's Dark 2026 colours, the editor's Dark+ background and text colours, and every size; the editor and terminal themes read their shared colours from it |
 | `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files and precompiles `<bits/stdc++.h>`; runs before `dev` and `build` |
 | `scripts/architecture.test.ts` | Checks the architecture rules above |
+| `src/**/*.test.ts` | Tests, each next to the code it tests. `fuzz.test.ts` throws random input at every parser and loader, `stackcheck.test.ts` compiles real programs, and the tests in `src/services/` stand in small fakes for the compiler, the workers and the browser's storage. The React components and the workers are checked only by hand in a browser |
 | `public/_headers` | Cloudflare rules: cross-origin isolation for every page, and a year-long cache for the compiler |
 | `wrangler.toml` | Cloudflare Pages project name and output folder |
 | `.github/workflows/deploy.yml` | Tests and deploys every push to `main` |

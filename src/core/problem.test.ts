@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { countDiagnostics, parseDiagnostics } from './diagnostics';
 import { downloadName } from './files';
-import { formatBytes } from './format';
+import { formatBytes, formatMemory, formatTime, plural } from './format';
 import { LIMITS } from './limits';
 import {
   DEFAULT_SETTINGS, freshProblem, isFresh, settingsAreDefault, withCase, withCaseChanged, withDefaultSettings, withFile,
@@ -57,6 +57,14 @@ describe('names, sizes and verdicts', () => {
     expect([LIMITS.shownStdoutChars, LIMITS.shownStderrChars, LIMITS.outputBytes, LIMITS.terminalChars].map(formatBytes))
       .toEqual(['64 KB', '16 KB', '64 MB', '2 MB']);
     expect(formatBytes(1536)).toBe('1.5 KB');
+    expect([1023, 1024, 1024 * 1024 - 1, 3 * 1024 * 1024 / 2, 2 * 1024 * 1024].map(formatBytes)).toEqual(['1023 bytes', '1 KB', '1024 KB', '1.5 MB', '2 MB']);
+  });
+
+  it('shows the memory a case used in KB, or in MB from 1 MB up', () => {
+    expect([undefined, 0, 512, 1023, 1024, 1536, 262144].map(formatMemory)).toEqual(['', '0 KB', '512 KB', '1023 KB', '1.0 MB', '1.5 MB', '256.0 MB']);
+    expect([formatBytes(1024 * 1024), formatBytes(1024 * 1024 * 1.25 + 100)]).toEqual(['1 MB', '1.3 MB']);
+    expect([formatTime(undefined), formatTime(0), formatTime(1250)]).toEqual(['', '0 ms', '1250 ms']);
+    expect([plural(0, 'case'), plural(1, 'case'), plural(2, 'case')]).toEqual(['0 cases', '1 case', '2 cases']);
   });
 
   it('reports the first failure, then stopped, then ran, then accepted', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ALL_VIEWS, AREAS, areaOf, defaultLayout, isVisible, moveView, normalizeEnabledViews, normalizeLayout, reveal, withViews,
+  ALL_VIEWS, AREAS, areaOf, defaultLayout, isVisible, moveView, normalizeEnabledViews, normalizeLayout, reveal, sameLayout, setArea, withViews,
 } from './layout';
 
 const WIDTH = 1280;
@@ -11,6 +11,44 @@ describe('layout', () => {
     expect(l.right.views).toEqual(['cases']);
     expect(l.bottom.views).toEqual(['output', 'terminal']);
     expect(l.left).toMatchObject({ views: ['files'], open: false });
+    expect(l.right).toMatchObject({ active: 'cases', open: true });
+    expect(l.bottom).toMatchObject({ active: 'terminal', open: true });
+  });
+
+  it('gives Test cases 42% of the window, between 320 and 720 pixels', () => {
+    expect([600, 1280, 1500, 2000].map((w) => defaultLayout(w).right.size)).toEqual([320, 538, 630, 720]);
+  });
+
+  it('keeps saved sizes only within the limits', () => {
+    const sized = (left: unknown, bottom: unknown) => normalizeLayout({
+      ...defaultLayout(WIDTH), left: { ...defaultLayout(WIDTH).left, size: left }, bottom: { ...defaultLayout(WIDTH).bottom, size: bottom },
+    }, WIDTH, ALL_VIEWS);
+    expect([sized(220, 120).left.size, sized(220, 120).bottom.size]).toEqual([220, 120]);
+    expect([sized(219, 119).left.size, sized(219, 119).bottom.size]).toEqual([300, 240]);
+    expect([sized(4000, 4000).left.size, sized(4001, 'tall').left.size, sized(4001, 'tall').bottom.size]).toEqual([4000, 300, 240]);
+    expect(sized(250.6, 300).left.size).toBe(251);
+  });
+
+  it('does not let an area show a tab that belongs to another area', () => {
+    const l = normalizeLayout({ ...defaultLayout(WIDTH), right: { views: ['cases'], active: 'terminal', open: true, size: 500 } }, WIDTH, ALL_VIEWS);
+    expect(l.right.active).toBe('cases');
+    expect(l.bottom.active).toBe('terminal');
+  });
+
+  it('drops a view into another area at the place it was dropped', () => {
+    const l = moveView(defaultLayout(WIDTH), 'cases', 'bottom', 1);
+    expect(l.bottom).toMatchObject({ views: ['output', 'cases', 'terminal'], active: 'cases' });
+    expect(moveView(defaultLayout(WIDTH), 'cases', 'bottom', 0).bottom.views).toEqual(['cases', 'output', 'terminal']);
+  });
+
+  it('tells whether two layouts look the same', () => {
+    const l = defaultLayout(WIDTH);
+    expect(sameLayout(l, JSON.parse(JSON.stringify(l)))).toBe(true);
+    for (const patch of [{ open: false }, { active: 'output' as const }, { size: 241 }, { views: ['terminal', 'output'] as ('terminal' | 'output')[] }]) {
+      expect(sameLayout(l, setArea(l, 'bottom', patch))).toBe(false);
+    }
+    expect(sameLayout(l, setArea(l, 'left', { open: true }))).toBe(false);
+    expect(sameLayout(l, setArea(l, 'right', { size: 539 }))).toBe(false);
   });
 
   it('adds the Explorer to layouts saved before it existed without opening an empty side bar', () => {

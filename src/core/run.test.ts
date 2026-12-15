@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { IDLE_RUN, applyRunEvent, beginRun, casesToRun, forgetCase, isBusy, runningCase, type CaseResult, type RunEvent, type RunState } from './run';
+import {
+  IDLE_RUN, applyRunEvent, beginRun, casesToRun, compileFailure, forgetCase, isBusy, runningCase, type CaseResult, type CompileResult, type RunEvent, type RunState,
+} from './run';
 
 const tests = [
   { id: 'a', input: '1', expected: '1' },
@@ -73,5 +75,31 @@ describe('casesToRun', () => {
 
   it('treats a case named all as a case, not as every case', () => {
     expect(casesToRun([{ id: 'all', input: '', expected: '' }, ...tests], {}, { caseId: 'all' }).map((t) => t.id)).toEqual(['all']);
+  });
+});
+
+describe('compileFailure', () => {
+  const compiled = (patch: Partial<CompileResult>): CompileResult => ({ ok: false, cached: false, timeMs: 100, output: '', reason: null, diagnostics: [], ...patch });
+
+  it('says nothing when the code compiled or was never compiled', () => {
+    expect(compileFailure(null)).toBeNull();
+    expect(compileFailure(compiled({ ok: true, diagnostics: [{ line: 3, column: 1, severity: 'error', message: 'stale' }] }))).toBeNull();
+  });
+
+  it('names the first error, not a warning before it', () => {
+    expect(compileFailure(compiled({
+      reason: 'linker failed',
+      diagnostics: [
+        { line: 2, column: 5, severity: 'warning', message: 'unused variable' },
+        { line: 7, column: 3, severity: 'error', message: "use of undeclared identifier 'x'" },
+        { line: 9, column: 1, severity: 'error', message: 'expected ;' },
+      ],
+    }))).toBe("Line 7: use of undeclared identifier 'x'");
+  });
+
+  it('falls back to the reason when no line has an error', () => {
+    expect(compileFailure(compiled({ reason: 'undefined symbol: solve()', diagnostics: [{ line: 2, column: 5, severity: 'warning', message: 'w' }] })))
+      .toBe('undefined symbol: solve()');
+    expect(compileFailure(compiled({}))).toBeNull();
   });
 });
