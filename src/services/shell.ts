@@ -1,7 +1,7 @@
 import type { Files } from '../core/files';
 import {
   BASHRC, BASH_ARGS, CHEERPX_URL, DISK_FALLBACK_URL, DISK_URL, ENV, HOME, LINUX_CACHE, LIST, MOUNT, SIZE, USER_ID,
-  bashrc, editorFiles, fileList, sizeLine,
+  bashrc, editorFiles, fileList, sizeLine, versioned,
 } from '../core/linux';
 import { LOCAL_KEYS, readLocal, writeLocal } from './storage';
 
@@ -66,7 +66,9 @@ const messageOf = (err: unknown) => printable(err instanceof Error ? err.message
 export class Shell {
   private data: DataDevice | null = null;
   private send: ((key: number) => void) | null = null;
-  private written = new Map<string, string>();
+  private written = new Map<string, { text: string; version: number }>();
+  private size = '';
+  private typed = '';
   private dirty = true;
   private flushing: Promise<void> | null = null;
   private started = false;
@@ -79,7 +81,9 @@ export class Shell {
     if (this.started) return;
     this.started = true;
     this.platform.onBlocked((url, directive) => this.reportBlocked(url, directive));
-    this.host.onChange(() => this.sync());
+    this.host.onChange(() => {
+      this.dirty = true;
+    });
     if (this.platform.startedBefore()) {
       void this.boot();
     } else {
@@ -97,17 +101,22 @@ export class Shell {
       return;
     }
     if (!this.send) return;
-    for (let i = 0; i < data.length; i++) this.send(data.charCodeAt(i));
+    this.typed += data;
+    void this.flush().then(() => this.type());
   }
 
   resize() {
     const { cols, rows } = this.host.size();
-    void this.write(SIZE, sizeLine(cols, rows));
-  }
-
-  private sync() {
+    this.size = sizeLine(cols, rows);
     this.dirty = true;
     void this.flush();
+  }
+
+  private type() {
+    const data = this.typed;
+    this.typed = '';
+    if (!this.send) return;
+    for (let i = 0; i < data.length; i++) this.send(data.charCodeAt(i));
   }
 
   private status(text: string) {
@@ -121,19 +130,25 @@ export class Shell {
     this.host.write(`\r\n${red(`The site's security policy blocked ${printable(url) || 'a resource'} (${printable(directive)}).`)}\r\n`);
   }
 
-  private async write(name: string, text: string) {
-    if (!this.data || this.written.get(name) === text) return;
-    await this.data.writeFile(`/${name}`, text);
-    this.written.set(name, text);
+  private async write(data: DataDevice, name: string, text: string) {
+    const last = this.written.get(name);
+    if (last?.text === text) return versioned(name, last.version);
+    const version = (last?.version ?? 0) + 1;
+    await data.writeFile(`/${versioned(name, version)}`, text);
+    this.written.set(name, { text, version });
+    return versioned(name, version);
   }
 
   private flush(): Promise<void> {
     this.flushing ??= (async () => {
       while (this.dirty && this.data) {
+        const data = this.data;
         this.dirty = false;
+        await this.write(data, SIZE, this.size);
         const files = editorFiles(this.host.source(), this.host.files());
-        for (const [name, text] of files) await this.write(name, text);
-        await this.write(LIST, fileList(files));
+        const entries: string[] = [];
+        for (const [name, text] of files) entries.push(await this.write(data, name, text));
+        await this.write(data, LIST, fileList(entries));
       }
     })().catch((err: unknown) => {
       this.host.write(`\r\n${red(`Couldn't update the editor's files in Linux: ${messageOf(err)}`)}\r\n`);
@@ -156,7 +171,7 @@ export class Shell {
       const disk = await cx.CloudDevice.create(DISK_URL).catch(() => cx.CloudDevice.create(DISK_FALLBACK_URL));
       const overlay = await cx.OverlayDevice.create(disk, await cx.IDBDevice.create(LINUX_CACHE));
       this.data = await cx.DataDevice.create();
-      await this.write(BASHRC, bashrc());
+      await this.data.writeFile(`/${BASHRC}`, bashrc());
       this.resize();
       await this.flush();
       this.status('Starting Linux…');

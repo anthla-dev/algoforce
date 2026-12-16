@@ -13,6 +13,7 @@ function machine(options: Options = {}) {
   const output: (string | Uint8Array)[] = [];
   const data = new Map<string, string | Uint8Array>();
   const writes: string[] = [];
+  const events: string[] = [];
   const disks: string[] = [];
   const keys: number[] = [];
   const runs: { file: string; args: string[]; options: unknown }[] = [];
@@ -32,7 +33,10 @@ function machine(options: Options = {}) {
   const linux = {
     setCustomConsole: (write: (b: Uint8Array, vt: number) => void, cols: number, rows: number) => {
       state.console = { write, cols, rows };
-      return (key: number) => keys.push(key);
+      return (key: number) => {
+        keys.push(key);
+        events.push(`key ${String.fromCharCode(key)}`);
+      };
     },
     run: (file: string, args: string[], opts: unknown) => {
       runs.push({ file, args, options: opts });
@@ -52,8 +56,11 @@ function machine(options: Options = {}) {
     DataDevice: {
       create: async () => ({
         writeFile: async (path: string, text: string | Uint8Array) => {
+          await new Promise((r) => setTimeout(r, 1));
+          if (data.has(path)) throw new Error('Unable to add file');
           data.set(path, text);
           writes.push(path);
+          events.push(`write ${path}`);
         },
       }),
     },
@@ -89,7 +96,7 @@ function machine(options: Options = {}) {
     for (const l of changes) l();
   };
   const text = () => output.map((o) => (typeof o === 'string' ? o : new TextDecoder().decode(o))).join('');
-  return { shell, state, output, data, writes, disks, keys, runs, exits, change, text };
+  return { shell, state, output, data, writes, events, disks, keys, runs, exits, change, text };
 }
 
 afterEach(() => {
@@ -116,10 +123,10 @@ describe('the Linux shell', () => {
     expect(m.runs[0]).toEqual({ file: '/bin/bash', args: ['--rcfile', '/skeletal/@bashrc', '-i'], options: { env: ENV, cwd: '/home/user', uid: 1000, gid: 1000 } });
     expect(Object.fromEntries(m.data)).toEqual({
       '/@bashrc': bashrc(),
-      '/@size': '80 24\n',
-      '/main.cpp': 'int main() {}\n',
-      '/in1': '1 2\n',
-      '/@list': 'main.cpp\nin1\n',
+      '/@size@1': '80 24\n',
+      '/main.cpp@1': 'int main() {}\n',
+      '/in1@1': '1 2\n',
+      '/@list@1': 'main.cpp@1\nin1@1\n',
     });
     expect([m.state.console?.cols, m.state.console?.rows]).toEqual([80, 24]);
     expect(m.text()).toContain('Loading the Linux engine…');
@@ -154,7 +161,7 @@ describe('the Linux shell', () => {
     m.shell.start();
     await vi.waitFor(() => expect(m.runs).toHaveLength(1));
     m.shell.receive('ls\r');
-    expect(m.keys).toEqual([108, 115, 13]);
+    await vi.waitFor(() => expect(m.keys).toEqual([108, 115, 13]));
     const buffer = new TextEncoder().encode('hi');
     m.state.console!.write(buffer, 1);
     m.state.console!.write(new TextEncoder().encode('screen'), 7);
@@ -163,18 +170,43 @@ describe('the Linux shell', () => {
     expect(new TextDecoder().decode(last)).toBe('hi');
   });
 
-  it('keeps the editor’s files in step, writing only what changed', async () => {
+  it('writes each change as a new version, since CheerpX can’t replace a file, and only what changed', async () => {
     const m = machine();
     m.shell.start();
     await vi.waitFor(() => expect(m.runs).toHaveLength(1));
     m.writes.length = 0;
-    m.change({ files: { in1: '3 4\n' } });
-    await vi.waitFor(() => expect(m.writes).toEqual(['/in1']));
-    m.change({ files: { in1: '3 4\n', in2: '' } });
-    await vi.waitFor(() => expect(m.writes).toEqual(['/in1', '/in2', '/@list']));
+    for (const [i, source] of ['int main() { }\n', 'int main() { return 0; }\n'].entries()) {
+      m.change({ source });
+      m.shell.receive('x');
+      await vi.waitFor(() => expect(m.keys).toHaveLength(i + 1));
+    }
+    expect(m.writes).toEqual(['/main.cpp@2', '/@list@2', '/main.cpp@3', '/@list@3']);
+    expect(m.data.get('/main.cpp@3')).toBe('int main() { return 0; }\n');
+    expect(m.data.get('/@list@3')).toBe('main.cpp@3\nin1@1\n');
+    m.change({ files: { in1: '1 2\n', in2: '' } });
+    m.shell.receive('x');
+    await vi.waitFor(() => expect(m.data.get('/@list@4')).toBe('main.cpp@3\nin1@1\nin2@1\n'));
     m.change({ files: { in2: '' } });
-    await vi.waitFor(() => expect(m.data.get('/@list')).toBe('main.cpp\nin2\n'));
+    m.shell.receive('x');
+    await vi.waitFor(() => expect(m.data.get('/@list@5')).toBe('main.cpp@3\nin2@1\n'));
+    expect(m.writes.slice(4)).toEqual(['/in2@1', '/@list@4', '/@list@5']);
     expect([...m.data.keys()].some((k) => k.includes('bad'))).toBe(false);
+    expect(m.text()).not.toContain("Couldn't update");
+  });
+
+  it('writes the editor’s changes only when the terminal is used, and before passing the keystroke on', async () => {
+    const m = machine();
+    m.shell.start();
+    await vi.waitFor(() => expect(m.runs).toHaveLength(1));
+    m.events.length = 0;
+    for (let i = 0; i < 20; i++) m.change({ source: `int main() { return ${i}; }\n` });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(m.events).toEqual([]);
+    m.shell.receive('a');
+    m.shell.receive('\r');
+    await vi.waitFor(() => expect(m.keys).toEqual([97, 13]));
+    expect(m.events).toEqual(['write /main.cpp@2', 'write /@list@2', 'key a', 'key \r']);
+    expect(m.data.get('/main.cpp@2')).toBe('int main() { return 19; }\n');
   });
 
   it('tells bash the new size when the terminal is resized', async () => {
@@ -185,8 +217,8 @@ describe('the Linux shell', () => {
     m.shell.resize();
     m.state.size = { cols: 120, rows: 40 };
     m.shell.resize();
-    await vi.waitFor(() => expect(m.data.get('/@size')).toBe('120 40\n'));
-    expect(m.writes).toEqual(['/@size']);
+    await vi.waitFor(() => expect(m.data.get('/@size@2')).toBe('120 40\n'));
+    expect(m.writes).toEqual(['/@size@2']);
   });
 
   it('falls back to plain https when the disk’s websocket fails', async () => {
