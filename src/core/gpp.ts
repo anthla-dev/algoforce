@@ -1,5 +1,5 @@
 import { SOURCE, isCpp, isFileName, withoutDotSlash } from './files';
-import { GCC_EXTENSION_FLAGS, LIBRARY_FLAGS, PROGRAM, asanFlags, memoryFlags } from './toolchain';
+import { GCC_EXTENSION_FLAGS, LIBRARY_FLAGS, PROGRAM, UBSAN_RUNTIME, asanFlags, memoryFlags } from './toolchain';
 import type { Standard } from './problem';
 
 export const COMPILERS = ['g++', 'c++', 'gcc', 'clang++'];
@@ -9,11 +9,10 @@ interface CompilePlan {
   args: string[];
   output: string;
   notes: string[];
-  ubsan: boolean;
 }
 
 const UNSUPPORTED_SANITIZERS = new Set(['leak', 'thread', 'memory', 'hwaddress', 'kernel-address']);
-const DROP = /^(-static|-pipe|-s|-l.*|-fexceptions|-fno-sanitize-recover.*|-fsanitize-recover.*|-Wl,.*|-march=.*|-mtune=.*)$/;
+const DROP = /^(-static|-pipe|-s|-l.*|-fexceptions|-fsanitize-recover.*|-fsanitize-minimal-runtime|-Wl,.*|-march=.*|-mtune=.*)$/;
 const TAKES_VALUE = new Set(['-D', '-U', '-I', '-include', '-isystem']);
 const NOT_A_PROGRAM = /^-(c|S|E|M|MM|MD|MMD|shared)$/;
 const WANTS_VLA_WARNING = /^-(W?pedantic|pedantic-errors|W(error=)?vla(-cxx-extension)?)$/;
@@ -88,16 +87,14 @@ export function planCompile(
   if (!hasStd) extra.push(`-std=${opts.std}`);
   if (debug) extra.push('-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG');
   else if (assertions) extra.push('-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE');
-  if (ubsan) extra.push('-fsanitize-trap=all');
 
   return {
     source,
     args: [
       'clang++', source, '-o', PROGRAM, '-Wno-unknown-warning-option', ...extra, ...flags, ...(vlaWarning ? [] : GCC_EXTENSION_FLAGS),
-      ...LIBRARY_FLAGS, '-fcolor-diagnostics', '-fansi-escape-codes', ...(asan ? asanFlags(opts.memoryMb) : memoryFlags(opts.memoryMb)),
+      ...(ubsan ? [UBSAN_RUNTIME] : []), ...LIBRARY_FLAGS, '-fcolor-diagnostics', '-fansi-escape-codes', ...(asan ? asanFlags(opts.memoryMb) : memoryFlags(opts.memoryMb)),
     ],
     output,
     notes,
-    ubsan,
   };
 }

@@ -21,6 +21,10 @@ export const ASAN_RUNTIME = 'skeletal-asan.o';
 
 export const ASAN_RUNTIME_ARGS = ['clang', '-c', 'asan.c', '-o', ASAN_RUNTIME, '-O2', '-fno-delete-null-pointer-checks'];
 
+export const UBSAN_RUNTIME = 'skeletal-ubsan.o';
+
+export const UBSAN_RUNTIME_ARGS = ['clang', '-c', 'ubsan.c', '-o', UBSAN_RUNTIME, '-O2'];
+
 const ASAN_WRAPPED = ['malloc', 'free', 'calloc', 'realloc', 'aligned_alloc', 'posix_memalign', 'malloc_usable_size'];
 const PAGE = 64 * KB;
 

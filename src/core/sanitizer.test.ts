@@ -3,10 +3,11 @@ import { ConsoleStdout, File, OpenFile, WASI, WASIProcExit } from '@bjorn3/brows
 import * as yowasp from '@yowasp/clang';
 import STDCXX_H from '../workers/stdc++.h?raw';
 import ASAN_C from '../workers/asan.c?raw';
+import UBSAN_C from '../workers/ubsan.c?raw';
 import { backtrace } from './backtrace';
 import { planCompile } from './gpp';
 import { addStackCheck, OVERFLOW_FLAG } from './stackcheck';
-import { ASAN_RUNTIME, ASAN_RUNTIME_ARGS, PROGRAM } from './toolchain';
+import { ASAN_RUNTIME, ASAN_RUNTIME_ARGS, PROGRAM, UBSAN_RUNTIME, UBSAN_RUNTIME_ARGS } from './toolchain';
 
 type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<string, unknown>>;
 const { runClang } = yowasp as unknown as { runClang: RunClang };
@@ -72,22 +73,57 @@ int main() {
   cout << "\\n";
 }`;
 
+const UB_SOURCE = `#include <climits>
+#include <cstring>
+#include <iostream>
+using namespace std;
+struct alignas(8) Wide { long long v; };
+__attribute__((noinline)) int pick(int x) { if (x > 1000) return x; }
+int main() {
+  int n, z, m;
+  cin >> n >> z >> m;
+  int a[n];
+  int hits = 0;
+  for (int i = 0; i < n; i++) { a[i] = i; if (a[n] >= 0) hits++; }
+  int sum = n + INT_MAX;
+  int shifted = 1 << (n + 40);
+  int negative = 1 << m;
+  long long wide = n * LLONG_MAX;
+  double d = 1e30 * n;
+  int cast = (int)d;
+  bool flag;
+  unsigned char raw = 7;
+  memcpy(&flag, &raw, 1);
+  int zeros = __builtin_ctz(z);
+  char buf[16] = {};
+  Wide *w = (Wide *)(buf + 1);
+  int *p = z ? &n : nullptr;
+  int b[z];
+  cout << hits << ' ' << sum << ' ' << shifted << ' ' << negative << ' ' << wide << ' ' << cast << ' ' << (flag ? 1 : 2) << ' ' << zeros << ' ' << w->v << ' ' << *p << ' ' << sizeof b << endl;
+  return pick(n);
+}`;
+
 const built = new Map<string, Promise<Uint8Array>>();
-let asanRuntime: Promise<Record<string, unknown>> | null = null;
-const build = (flags: string[]) => {
-  const key = flags.join(' ');
-  if (!built.has(key)) built.set(key, compile(flags));
+let runtimes: Promise<Record<string, unknown>> | null = null;
+const build = (flags: string[], source = PROGRAM_SOURCE) => {
+  const key = `${flags.join(' ')}\n${source}`;
+  if (!built.has(key)) built.set(key, compile(flags, source));
   return built.get(key)!;
 };
 
-async function compile(flags: string[]): Promise<Uint8Array> {
+const runtimeObjects = () => (runtimes ??= Promise.all([
+  runClang(ASAN_RUNTIME_ARGS, { 'asan.c': ASAN_C }, { stdout: null, stderr: null }),
+  runClang(UBSAN_RUNTIME_ARGS, { 'ubsan.c': UBSAN_C }, { stdout: null, stderr: null }),
+]).then(([asan, ubsan]) => ({ [ASAN_RUNTIME]: asan[ASAN_RUNTIME], [UBSAN_RUNTIME]: ubsan[UBSAN_RUNTIME] })));
+
+async function compile(flags: string[], source: string): Promise<Uint8Array> {
   const plan = planCompile('g++', ['main.cpp', '-o', 'main', '-O2', ...flags], { memoryMb: 256, std: 'c++23' });
   if ('error' in plan) throw new Error(plan.error);
-  const runtime = await (asanRuntime ??= runClang(ASAN_RUNTIME_ARGS, { 'asan.c': ASAN_C }, { stdout: null, stderr: null }));
+  const runtime = await runtimeObjects();
   let log = '';
   const sink = (b: Uint8Array | null) => { if (b) log += new TextDecoder().decode(b); };
   try {
-    const out = await runClang(plan.args, { 'main.cpp': PROGRAM_SOURCE, [ASAN_RUNTIME]: runtime[ASAN_RUNTIME], bits: { 'stdc++.h': STDCXX_H } }, { stdout: sink, stderr: sink });
+    const out = await runClang(plan.args, { 'main.cpp': source, ...runtime, bits: { 'stdc++.h': STDCXX_H } }, { stdout: sink, stderr: sink });
     return addStackCheck(out[PROGRAM] as Uint8Array)!;
   } catch (err) {
     throw new Error(`${err}\n${log}`);
@@ -179,9 +215,45 @@ describe('AddressSanitizer', () => {
 
   it('works together with -fsanitize=undefined', async () => {
     const wasm = await build(['-fsanitize=address,undefined']);
-    expect((await run(wasm, '12 5\n')).trap).toMatch(/unreachable/);
+    const overflow = await run(wasm, '12 5\n');
+    expect([overflow.exit, overflow.trap, overflow.stdout]).toEqual([0, '', 'start\n-2147483644\n']);
+    expect(overflow.stderr).toMatch(/^main\.cpp:\d+:\d+: runtime error: signed integer overflow: 5 \+ 2147483647 cannot be represented in type 'int'\n$/);
     const heap = await run(wasm, '1 10\n');
     expect([heap.exit, heap.trap]).toEqual([1, '']);
     expect(heap.stderr).toContain('heap-buffer-overflow');
+    const vla = await run(wasm, '9 10\n');
+    expect([vla.exit, vla.trap]).toEqual([1, '']);
+    expect(vla.stderr).toMatch(/^main\.cpp:\d+:\d+: runtime error: index 10 out of bounds for type 'int\[n\]'\n=+\n==1==ERROR: AddressSanitizer: dynamic-stack-buffer-overflow/);
+  }, 180_000);
+});
+
+describe('UndefinedBehaviorSanitizer', () => {
+  it('reports each problem once, where it happened, like g++, and goes on', async () => {
+    const r = await run(await build(['-fsanitize=undefined'], UB_SOURCE), '5 0 -1\n');
+    expect([r.exit, r.trap]).toEqual([1, '']);
+    expect(r.stdout).toMatch(/^\d+ -2147483644 \d+ -?\d+ 9223372036854775803 2147483647 [12] 32 0 -?\d+ 0\n$/);
+    const lines = r.stderr.trimEnd().split('\n');
+    for (const line of lines) expect(line).toMatch(/^main\.cpp:\d+:\d+: runtime error: /);
+    expect(lines.map((l) => l.replace(/^main\.cpp:(\d+):\d+: runtime error: /, '$1 ').replace(/0x[0-9a-f]+/, 'ADDR'))).toEqual([
+      "12 index 5 out of bounds for type 'int[n]'",
+      "13 signed integer overflow: 5 + 2147483647 cannot be represented in type 'int'",
+      "14 shift exponent 45 is too large for 32-bit type 'int'",
+      '15 shift exponent -1 is negative',
+      "16 signed integer overflow: 5 * 9223372036854775807 cannot be represented in type 'long long'",
+      "18 5e+30 is outside the range of representable values of type 'int'",
+      '22 passing zero to __builtin_ctz(), which is not a valid argument',
+      '26 variable length array bound evaluates to non-positive value 0',
+      "27 load of value 7, which is not a valid value for type 'bool'",
+      "27 member access within misaligned address ADDR for type 'Wide', which requires 8 byte alignment",
+      "27 load of misaligned address ADDR for type 'long long', which requires 8 byte alignment",
+      "27 load of null pointer of type 'int'",
+      '6 execution reached the end of a value-returning function without returning a value',
+    ]);
+  }, 180_000);
+
+  it('stops at the first problem with -fno-sanitize-recover, with exit code 1', async () => {
+    const r = await run(await build(['-fsanitize=undefined', '-fno-sanitize-recover=all'], UB_SOURCE), '5 0 -1\n');
+    expect([r.exit, r.trap, r.stdout]).toEqual([1, '', '']);
+    expect(r.stderr).toBe("main.cpp:12:47: runtime error: index 5 out of bounds for type 'int[n]'\n");
   }, 180_000);
 });

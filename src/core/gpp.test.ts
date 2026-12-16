@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as yowasp from '@yowasp/clang';
 import STDCXX_H from '../workers/stdc++.h?raw';
 import { planCompile } from './gpp';
-import { ASAN_RUNTIME, asanShadowBytes, clangArgs } from './toolchain';
+import { ASAN_RUNTIME, UBSAN_RUNTIME, asanShadowBytes, clangArgs } from './toolchain';
 
 type RunClang = (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<string, unknown>>;
 const { runClang } = yowasp as unknown as { runClang: RunClang };
@@ -42,13 +42,12 @@ describe('planCompile', () => {
       '-fsanitize=address,undefined', '-fno-sanitize-recover', '-fstack-protector'], opts);
     if ('error' in plan) throw new Error(plan.error);
     expect(plan.output).toBe('sol.exe');
-    expect(plan.ubsan).toBe(true);
     expect(plan.notes).toEqual([]);
     expect(plan.args.slice(0, 5)).toEqual(['clang++', 'main.cpp', '-o', 'main.wasm', '-Wno-unknown-warning-option']);
     for (const f of ['-std=c++23', '-O2', '-Wall', '-Wfloat-equal', '-Wconversion', '-Wlogical-op', '-Wshift-overflow', '-Wduplicated-cond',
-      '-D_GLIBCXX_DEBUG', '-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG', '-fsanitize=address,undefined', '-fsanitize-trap=all', ASAN_RUNTIME,
+      '-D_GLIBCXX_DEBUG', '-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG', '-fsanitize=address,undefined', '-fno-sanitize-recover', ASAN_RUNTIME, UBSAN_RUNTIME,
       '-fstack-protector', '-fno-exceptions', '-fcolor-diagnostics', '-Wno-vla-cxx-extension']) expect(plan.args).toContain(f);
-    for (const f of ['-Wl,--stack=268435456', '-Wshift-overflow=2', '-fno-sanitize-recover', '-DONLINE_JUDGE']) expect(plan.args).not.toContain(f);
+    for (const f of ['-Wl,--stack=268435456', '-Wshift-overflow=2', '-fsanitize-trap=all', '-DONLINE_JUDGE']) expect(plan.args).not.toContain(f);
   });
 
   it('builds with AddressSanitizer: its runtime, a shadow below the program, and the whole memory limit on top', () => {
@@ -57,13 +56,20 @@ describe('planCompile', () => {
     const shadow = asanShadowBytes(256);
     expect(shadow % 65536).toBe(0);
     expect(shadow * 8).toBeGreaterThanOrEqual(shadow + 320 * 2 ** 20);
-    expect(plan.ubsan).toBe(false);
+    expect(plan.args).not.toContain(UBSAN_RUNTIME);
     expect(plan.notes).toEqual([]);
     for (const f of [ASAN_RUNTIME, '-fsanitize=address', '-fsanitize-address-use-after-return=never', '-Wl,--no-stack-first', `-Wl,--global-base=${shadow}`,
       `-Wl,--max-memory=${shadow + 320 * 2 ** 20}`, `-Wl,-z,stack-size=${64 * 2 ** 20}`, '-Wl,--export=__stack_low', '-Wl,--export=__global_base',
       '-Wl,--wrap=malloc', '-Wl,--wrap=free', '-Wl,--wrap=posix_memalign']) expect(plan.args).toContain(f);
     expect(plan.args).not.toContain('-fsanitize-trap=all');
     expect(plan.args).not.toContain(`-Wl,--max-memory=${320 * 2 ** 20}`);
+  });
+
+  it('builds with UndefinedBehaviorSanitizer: its runtime reports each problem and goes on, as g++ does', () => {
+    const args = gppArgs('-fsanitize=undefined', '-fsanitize-minimal-runtime', '-fsanitize-recover=all');
+    expect(args).toContain(UBSAN_RUNTIME);
+    for (const f of ['-fsanitize-trap=all', '-fsanitize-minimal-runtime', '-fsanitize-recover=all', ASAN_RUNTIME]) expect(args).not.toContain(f);
+    expect(gppArgs('-fsanitize=signed-integer-overflow', '-fno-sanitize-recover=all')).toEqual(expect.arrayContaining([UBSAN_RUNTIME, '-fno-sanitize-recover=all']));
   });
 
   it('skips the sanitizers the browser can’t run, with a note', () => {

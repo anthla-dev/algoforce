@@ -48,7 +48,7 @@ Live site: https://skeletal.pages.dev
     - GCC-only warnings (`-Wlogical-op`, `-Wduplicated-cond`) are skipped without complaint, and `-Wshift-overflow=2` becomes `-Wshift-overflow`;
     - variable-length arrays such as `int a[n]` compile without a warning, as with g++, here and on **Run**. `-pedantic` or `-Wvla` warns about them, as g++ does;
     - `-D_GLIBCXX_DEBUG` and `-D_GLIBCXX_ASSERTIONS` also turn on libc++'s checks, which stop the program with a message on an out-of-bounds index;
-    - `-fsanitize=undefined` stops the program on undefined behavior such as signed overflow;
+    - `-fsanitize=undefined` reports undefined behavior the way g++ does, one line per problem with its line and column, such as `main.cpp:13:8: runtime error: index 8 out of bounds for type 'int[n]'` or a signed overflow, and the program goes on. Each place is reported once. `-fno-sanitize-recover` stops at the first one with exit code 1;
     - `-fsanitize=address` catches out-of-bounds reads and writes on the heap, the stack and globals, use after free or after scope, double free and null pointers. It prints a report like GCC's: the kind of bug, the access, the functions it happened in, and which array or variable it hit, then exits with code 1. It works with `-fsanitize=undefined`. It has no allocation stack traces, line numbers or leak check, and it compiles a few seconds slower because it can't use the precompiled header. `-fsanitize=leak` and `-fsanitize=thread` aren't available and are skipped with a note;
     - Windows options such as `-Wl,--stack=...` are ignored. The stack is set by the memory limit.
   - `./main` (or just `main`) runs the program. Type its input; Ctrl+D ends the input and Ctrl+C stops the program. Output appears as the program prints it.

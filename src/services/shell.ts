@@ -23,7 +23,6 @@ export interface ShellHost {
 
 interface Program {
   wasm: Uint8Array;
-  ubsan: boolean;
   memoryMb: number;
 }
 
@@ -63,11 +62,11 @@ const HELP = [
   '',
 ].join('\n');
 
-function trapMessage(trap: Trap, ubsan: boolean) {
+function trapMessage(trap: Trap) {
   switch (trap.kind) {
     case 'SIGSEGV': return 'Segmentation fault (out-of-bounds memory access)';
     case 'SIGFPE': return 'Floating point exception (division by zero)';
-    case 'SIGABRT': return ubsan ? 'Aborted (undefined behavior, or a failed check)' : 'Aborted';
+    case 'SIGABRT': return 'Aborted';
     case 'STACK':
     case 'STACK_OVERFLOW': return 'Stack overflow (recursion too deep)';
     case 'OLE': return `Output limit exceeded (more than ${formatBytes(LIMITS.outputBytes)})`;
@@ -679,7 +678,7 @@ export class Shell {
     if (res.log) this.out(res.log.endsWith('\n') ? res.log : `${res.log}\n`);
     if (!res.ok || !res.wasm) return res.reason ? this.fail(`${name}: ${res.reason}`) : 1;
     if (hasFile(this.host.files(), plan.output)) this.host.setFile(plan.output, null);
-    this.programs.set(plan.output, { wasm: res.wasm, ubsan: plan.ubsan, memoryMb });
+    this.programs.set(plan.output, { wasm: res.wasm, memoryMb });
     return 0;
   }
 
@@ -718,7 +717,7 @@ export class Shell {
     if (!this.atLineStart && (info.killed || info.error || info.trap || info.exit)) this.out('\n');
     if (info.killed) return this.fail('^C', 130);
     if (info.error) return this.fail(`skeletal: ${info.error}`);
-    if (info.trap) return this.fail(red(trapMessage(info.trap, program.ubsan)), info.trap.kind === 'OLE' ? 1 : 134);
+    if (info.trap) return this.fail(red(trapMessage(info.trap)), info.trap.kind === 'OLE' ? 1 : 134);
     if (info.exit !== 0) this.out(`${dim(`exit code ${info.exit}`)}\n`);
     return info.exit;
   }
