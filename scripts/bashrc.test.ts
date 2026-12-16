@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -23,12 +23,12 @@ describe('the bash startup script', () => {
       for (const [name, text] of files) writeFileSync(join(mount, name), text);
       writeFileSync(join(mount, LIST), fileList(files));
     };
-    const bash = (input: string) => spawnSync('bash', ['--rcfile', join(mount, BASHRC), '-i'], {
+    const bash = (input: string, path = process.env.PATH) => spawnSync('bash', ['--rcfile', join(mount, BASHRC), '-i'], {
       input,
       encoding: 'utf8',
-      env: { HOME: home, PATH: process.env.PATH, TERM: 'dumb' },
+      env: { HOME: home, PATH: path, TERM: 'dumb' },
     });
-    return { mount, home, dir: join(home, 'skeletal'), publish, bash };
+    return { root, mount, home, dir: join(home, 'skeletal'), publish, bash };
   }
 
   it('links the editor files into ~/skeletal and starts there', () => {
@@ -70,15 +70,16 @@ describe('the bash startup script', () => {
     expect(existsSync(join(m.dir, 'main.cpp'))).toBe(true);
   });
 
-  it('gives the terminal’s size to the tty before each prompt', () => {
+  it('passes the terminal’s size to stty before a prompt, only when it has changed', () => {
     const m = machine();
     m.publish([['main.cpp', '']]);
-    writeFileSync(join(m.mount, SIZE), sizeLine(100, 30));
-    const r = spawnSync('script', ['-qec', `bash --rcfile ${join(m.mount, BASHRC)} -i`, '/dev/null'], {
-      input: 'stty size\nexit\n',
-      encoding: 'utf8',
-      env: { HOME: m.home, PATH: process.env.PATH, TERM: 'dumb' },
-    });
-    expect(r.stdout).toMatch(/\b30 100\r?\n/);
+    const size = join(m.mount, SIZE);
+    writeFileSync(size, sizeLine(100, 30));
+    const bin = join(m.root, 'bin');
+    const calls = join(m.root, 'stty-calls');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'stty'), `#!/bin/sh\necho "$*" >> '${calls}'\n`, { mode: 0o755 });
+    m.bash(`true\ntrue\nprintf '120 40\\n' > '${size}'\ntrue\nexit\n`, `${bin}:${process.env.PATH}`);
+    expect(readFileSync(calls, 'utf8')).toBe('cols 100 rows 30\ncols 120 rows 40\n');
   });
 });
