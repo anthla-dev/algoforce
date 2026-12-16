@@ -56,8 +56,8 @@ describe('names, sizes and verdicts', () => {
   });
 
   it('formats byte limits the way the page talks about them', () => {
-    expect([LIMITS.shownStdoutChars, LIMITS.shownStderrChars, LIMITS.outputBytes, LIMITS.terminalChars].map(formatBytes))
-      .toEqual(['64 KB', '16 KB', '64 MB', '2 MB']);
+    expect([LIMITS.shownStdoutChars, LIMITS.shownStderrChars, LIMITS.outputBytes].map(formatBytes))
+      .toEqual(['64 KB', '16 KB', '64 MB']);
     expect(formatBytes(1536)).toBe('1.5 KB');
     expect([1023, 1024, 1024 * 1024 - 1, 3 * 1024 * 1024 / 2, 2 * 1024 * 1024].map(formatBytes)).toEqual(['1023 bytes', '1 KB', '1024 KB', '1.5 MB', '2 MB']);
   });

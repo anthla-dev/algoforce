@@ -13,8 +13,6 @@ export const hasFile = (files: Files, name: string) => Object.hasOwn(files, name
 export const fileText = (files: Files, name: string): string | undefined =>
   Object.hasOwn(files, name) && typeof files[name] === 'string' ? files[name] : undefined;
 
-export const withoutDotSlash = (name: string) => name.replace(/^\.\//, '');
-
 export function fileRoom(files: Files, name: string): number {
   let others = 0;
   for (const [n, text] of Object.entries(files)) if (n !== name) others += text.length;

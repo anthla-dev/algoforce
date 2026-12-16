@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { planCompile } from './gpp';
 import { clangArgs } from './toolchain';
 import { isPchError, pchStandard, startsWithBitsInclude, withPch } from './pch';
 
@@ -7,9 +6,8 @@ const STANDARDS = new Set(['c++20', 'c++23']);
 const NAMES = new Set(['NDEBUG', 'N', 'EOF']);
 const SOLUTION = '#include <bits/stdc++.h>\nusing namespace std;\nint main() {}\n';
 const terminal = (line: string) => {
-  const plan = planCompile('g++', line.split(' '), { memoryMb: 256, std: 'c++20' });
-  if ('error' in plan) throw new Error(plan.error);
-  return plan.args;
+  const flags = line.split(' ').filter((a) => a !== 'main.cpp');
+  return ['clang++', 'main.cpp', ...(flags.some((a) => a.startsWith('-std=')) ? [] : ['-std=c++20']), ...flags];
 };
 const decide = (args: string[], source = SOLUTION) => pchStandard(source, args, STANDARDS, NAMES);
 
@@ -61,7 +59,7 @@ describe('pchStandard', () => {
     expect(decide(clangArgs(256, 'c++23'))).toBe('c++23');
   });
 
-  it('uses it for terminal builds with -O2 and harmless macros', () => {
+  it('uses it for other builds with -O2 and harmless macros', () => {
     expect(decide(terminal('main.cpp -o main -O2 -Wall -Wextra -Wconversion -DLOCAL'))).toBe('c++20');
     expect(decide(terminal('-O2 -D LOCAL -DMAXN=200005 -UONLINE_JUDGE main.cpp'))).toBe('c++20');
     expect(decide(terminal('-O2 -std=c++23 -fsanitize=undefined -g main.cpp'))).toBe('c++23');

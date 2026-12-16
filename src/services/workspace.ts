@@ -36,7 +36,7 @@ interface EditorRequests {
   focus: number;
 }
 
-type TerminalBridge = Omit<ShellHost, 'write' | 'cols' | 'clearScreen'>;
+type TerminalBridge = Omit<ShellHost, 'write' | 'size'>;
 
 export const DEFAULT_PREFS = defaultPrefs(DEFAULT_FONT_SIZE);
 
@@ -89,11 +89,8 @@ export function createWorkspace(saved: SavedWorkspace) {
 
   const terminal: TerminalBridge = {
     source: () => problem.get().source,
-    std: () => problem.get().std,
-    memoryMb: () => problem.get().memoryLimitMb,
     files: () => problem.get().files,
-    setFile,
-    openFile,
+    onChange: (listener) => problem.subscribe(listener),
   };
 
   return {

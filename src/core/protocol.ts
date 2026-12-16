@@ -39,15 +39,3 @@ export type RunnerMessage =
   | { type: 'started' }
   | { type: 'finished' }
   | ({ type: 'result'; stdout: Uint8Array; stderr: Uint8Array; stdoutBytes: number; check: CheckResult | null; diff: DiffWindow | null } & ProgramExit);
-
-export interface TermJob {
-  wasm: Uint8Array;
-  stdin: Uint8Array | null;
-  tty: SharedArrayBuffer | null;
-  outputLimit: number;
-}
-
-export type TermMessage =
-  | { type: 'out'; fd: 1 | 2; data: Uint8Array }
-  | { type: 'drained' }
-  | ({ type: 'exit' } & ProgramExit);

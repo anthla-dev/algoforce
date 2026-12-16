@@ -1,5 +1,4 @@
 import { ConsoleStdout, Fd, WASI, WASIProcExit, wasi } from '@bjorn3/browser_wasi_shim';
-import { backtrace } from '../core/backtrace';
 import type { ProgramExit, Trap } from '../core/protocol';
 import { OVERFLOW_FLAG } from '../core/stackcheck';
 
@@ -53,20 +52,6 @@ function trapOf(err: unknown, overflowed: boolean): Trap {
   return { kind: 'ERROR', message };
 }
 
-function skeletalImports(fds: Fd[]) {
-  return {
-    backtrace() {
-      const errors = Error as unknown as { stackTraceLimit?: number };
-      const limit = errors.stackTraceLimit;
-      errors.stackTraceLimit = 80;
-      const stack = new Error().stack ?? '';
-      errors.stackTraceLimit = limit;
-      const text = backtrace(stack);
-      if (text) fds[2]?.fd_write(new TextEncoder().encode(text));
-    },
-  };
-}
-
 export async function runWasm(wasm: Uint8Array, fds: Fd[], onStart: () => void): Promise<ProgramExit> {
   let instance: WebAssembly.Instance | null = null;
   let exit = 0;
@@ -75,7 +60,7 @@ export async function runWasm(wasm: Uint8Array, fds: Fd[], onStart: () => void):
   try {
     const runtime = new WASI(['main'], [], fds);
     const module = await WebAssembly.compile(wasm as BufferSource);
-    instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: runtime.wasiImport as never, skeletal: skeletalImports(fds) });
+    instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: runtime.wasiImport as never });
     onStart();
     const startedAt = performance.now();
     try {
@@ -88,6 +73,5 @@ export async function runWasm(wasm: Uint8Array, fds: Fd[], onStart: () => void):
     trap = trapOf(err, flag?.value === 1);
   }
   const memory = instance?.exports.memory as WebAssembly.Memory | undefined;
-  const shadow = (instance?.exports.__global_base as WebAssembly.Global | undefined)?.value ?? 0;
-  return { exit, trap, wallMs, memoryBytes: Math.max(0, (memory?.buffer.byteLength ?? 0) - shadow) };
+  return { exit, trap, wallMs, memoryBytes: memory?.buffer.byteLength ?? 0 };
 }

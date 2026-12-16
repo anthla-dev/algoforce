@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parse } from './command';
 import { SOURCE, fileRoom, fileText, hasFile, isFileName, nameProblem } from './files';
-import { planCompile } from './gpp';
 import { AREAS, OPTIONAL_VIEWS, VIEWS, defaultLayout, isEnabled, normalizeEnabledViews, normalizeLayout } from './layout';
 import { LIMITS } from './limits';
 import { FONT_SIZE, TAB_SIZES, defaultPrefs, normalizePrefs } from './prefs';
@@ -48,36 +46,6 @@ function randomValue(r: () => number, depth = 0): unknown {
     }
   }
 }
-
-describe('fuzz: the command line parser', () => {
-  it('never throws and only ever names real file names for redirects', () => {
-    const r = rng(1);
-    for (let i = 0; i < 20000; i++) {
-      const out = parse(randomText(r));
-      if ('error' in out) continue;
-      for (const step of out) {
-        expect(step.command.argv.length).toBeGreaterThan(0);
-        if (step.command.stdout) expect(typeof step.command.stdout.file).toBe('string');
-      }
-    }
-  });
-});
-
-describe('fuzz: g++ flags', () => {
-  it('never throws, never writes over a source, and always keeps the memory limit last', () => {
-    const r = rng(2);
-    for (let i = 0; i < 20000; i++) {
-      const argv = Array.from({ length: Math.floor(r() * 8) }, () => ALPHABET[Math.floor(r() * ALPHABET.length)]);
-      const plan = planCompile('g++', argv, { memoryMb: 256, std: 'c++23', files: ['brute.cpp', 'in1'] });
-      if ('error' in plan) continue;
-      expect([SOURCE, 'brute.cpp']).toContain(plan.source);
-      expect([SOURCE, 'brute.cpp']).not.toContain(plan.output);
-      expect(isFileName(plan.output)).toBe(true);
-      expect(plan.args[plan.args.length - 1]).toMatch(/^-Wl,--max-memory=\d+$/);
-      expect(plan.args.filter((a) => a.startsWith('-Wl,'))).toHaveLength(2);
-    }
-  });
-});
 
 describe('fuzz: restoring a saved problem', () => {
   it('turns anything into either nothing or a problem within every limit', () => {

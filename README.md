@@ -2,7 +2,7 @@
 
 A browser IDE for Codeforces-style problems. Write C++ next to your test cases, press Run, and get a verdict for each case (AC, WA, TLE, MLE, RE, OLE, CE) with run time, memory, and a diff around the first mismatch.
 
-Everything runs in the browser. C++ is compiled by Clang running as WebAssembly, and your code and test cases are saved in the browser, so a reload picks up where you left off. The page looks like VS Code 1.150 with its default Dark 2026 theme, and the code editor uses VS Code's Dark+ colours: the same editor font, syntax colours and layout, with the test cases, the compiler output and a contest terminal in tabs you can drag wherever you like. The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
+Everything runs in the browser. **Run** compiles C++ with Clang running as WebAssembly, and the terminal is real Debian Linux with real `g++`, run inside the tab. Your code and test cases are saved in the browser, so a reload picks up where you left off. The page looks like VS Code 1.150 with its default Dark 2026 theme, and the code editor uses VS Code's Dark+ colours: the same editor font, syntax colours and layout, with the test cases, the compiler output and the terminal in tabs you can drag wherever you like. The site is a set of static files on Cloudflare Pages' free plan, with no server behind it.
 
 Live site: https://skeletal.pages.dev
 
@@ -20,9 +20,9 @@ Live site: https://skeletal.pages.dev
 - **Settings** (top right) holds three kinds of options. Each group has **Reset to defaults**, which is greyed out when nothing in it has changed.
   - For the open problem: the time limit, the memory limit, and how output is compared (tokens with whitespace ignored, tokens ignoring case, numbers with a tolerance, lines ignoring trailing spaces, or exact). These are saved with the problem. Resetting them leaves the code, the cases and the name alone.
   - For the editor: autocomplete suggestions, automatic closing of brackets and quotes, the minimap beside the code, tab size (2 or 4 spaces), font size, and the starting template. **Edit template** opens a window where you can change the code new problems start with, then **Save** it or **Restore default**. These are remembered in this browser. Resetting asks first if you have a custom template.
-  - The panels: switches to turn off **Test cases**, **Output** and **Terminal** if you don't use them. The editor and the Explorer always stay. A panel you turn off is gone everywhere: Ctrl/⌘ + Enter doesn't run with Test cases off, a failed compile doesn't open Output when it's off, Ctrl + ` does nothing with Terminal off, and the status bar leaves out what it would show. Turning off Test cases stops a run in progress, and turning off Terminal stops whatever is running in it. A panel you turn back on comes back in its usual place. These switches are remembered in this browser. **Reset to defaults** turns every panel back on and puts the Explorer back on the left, the test cases on the right, and the output and terminal at the bottom; **Reset layout** on a tab's right-click menu moves the panels back but leaves the switches alone.
+  - The panels: switches to turn off **Test cases**, **Output** and **Terminal** if you don't use them. The editor and the Explorer always stay. A panel you turn off is gone everywhere: Ctrl/⌘ + Enter doesn't run with Test cases off, a failed compile doesn't open Output when it's off, Ctrl + ` does nothing with Terminal off, and the status bar leaves out what it would show. Turning off Test cases stops a run in progress. Turning off Terminal hides it; once Linux has started, it keeps running until you reload the page. A panel you turn back on comes back in its usual place. These switches are remembered in this browser. **Reset to defaults** turns every panel back on and puts the Explorer back on the left, the test cases on the right, and the output and terminal at the bottom; **Reset layout** on a tab's right-click menu moves the panels back but leaves the switches alone.
 - **Download .cpp** saves the editor's code as a file named after the problem, or `Untitled-problem.cpp` if it has no name, ready to submit.
-- **New problem** clears the code, the cases, the files and the problem's settings. If there is anything to lose, it asks first. It also stops anything running in the terminal, forgets compiled programs, and starts the editor's undo history afresh, so nothing from the old problem can come back.
+- **New problem** clears the code, the cases, the files and the problem's settings. If there is anything to lose, it asks first. The old problem's files also disappear from the terminal's `~/skeletal`, though anything you made there yourself, such as a compiled `main`, stays. The editor's undo history starts afresh.
 - **Your work is saved in this browser.** The code, the cases, the problem's name and its settings are saved as you type, and come back when you reload or reopen the site. Run results aren't kept, so run again after a reload.
   - Saved work stays in this browser on this device. Clearing the site's data, or browsing in a private window and closing it, deletes it.
   - If the site is open in two tabs, the tab you changed last is what's saved.
@@ -30,38 +30,30 @@ Live site: https://skeletal.pages.dev
 - **Files and editor tabs.** Like tourist's `in1` open next to `sol.cpp`, test inputs can sit in tabs beside `main.cpp`.
   - The **+** at the right of the editor's tabs makes a new file named `in1` (then `in2`, …) and opens it, so you can paste a test straight in. The terminal reads it with `./main < in1`.
   - Double-click a tab (or press F2) to rename its file. The **×** closes a tab but keeps the file; middle-click closes too.
-  - The **Explorer** (the file icon at the far left) lists `main.cpp` and every file, including ones the terminal wrote, such as `out1`. Click one to open it, or hover to rename or delete it.
+  - The **Explorer** (the file icon at the far left) lists `main.cpp` and every file. Click one to open it, or hover to rename or delete it. Files you make in the terminal stay in Linux and aren't listed.
   - A file ending in `.cpp` is highlighted as C++ and can be compiled in the terminal, so a brute force in `brute.cpp` works: `g++ brute.cpp -o brute`.
   - Files are saved with the problem, up to 50 of them, 4 MB each and 32 MB in all, and **New problem** clears them. A test case's input and expected output can each hold 8 MB. The open tabs are remembered in this browser.
 - **Views and layout.** Besides the editor there are four views, each a tab:
   - **Explorer** lists the files, as above. It starts folded on the far left.
   - **Test cases** has the **Run all cases** button at the top, then the verdict and the cases. Starting a run shows it, as VS Code shows test results when a run starts.
   - **Output** shows what the compiler said during the last **Run**. Click a message to jump to its line. A count on the tab shows how many warnings or errors there are. If the code doesn't compile, Output is shown by itself.
-  - **Terminal** is for compiling with your own warning flags and testing on your own input, apart from the cases.
+  - **Terminal** is Debian Linux, for compiling with `g++` and your own flags and testing on your own input, apart from the cases.
   - **Moving views.** Drag a tab onto another tab to put it there, or within its own row to reorder. Drag it near the left, right or bottom edge of the editor to open it in that side bar or panel. You can also right-click a tab and choose where to move it. The terminal keeps everything on it when it moves.
   - **Folding.** The arrow at the right of each tab row folds that area away: the bottom panel folds down to its tabs, and a side bar folds to a strip of icons. Click an icon to open it again. Dragging an edge resizes an area, and dragging it most of the way closed folds it.
   - Ctrl + ` shows the terminal wherever it is, and pressing it again folds that area. The layout is remembered in this browser.
 - **The status bar** at the bottom shows the compiler's error and warning counts and the last result. Click either to show its view. With Output turned off the counts stay but can't be clicked, and with Test cases turned off the last result isn't shown. On the right are the cursor's line and column, the tab size and the C++ standard.
 - **Looks like VS Code.** The page uses VS Code's Dark 2026 colours and the code editor uses VS Code's Dark+ theme, with syntax colours that match what VS Code shows for C++ in Dark+ with the C/C++ extension. The editor uses VS Code's default font for your system (Consolas on Windows, Menlo on macOS, Droid Sans Mono on Linux) at its default size (14 px, or 12 px on macOS) and line height, with the same gutter, breadcrumbs, minimap and sticky scroll. The terminal uses the same font. Sizes and colours were checked against VS Code 1.150 itself, side by side in the same window size: the panels, tabs, status bar and editor line up to the pixel.
-- **Terminal commands.** The editor's code is the file `main.cpp`. Type `help` in the terminal for a summary.
-  - `g++ main.cpp -o main -O2 -Wall -Wextra -Wconversion ...` compiles with your flags. `gcc`, `c++` and `clang++` work too. Without `-std=`, it uses the standard picked next to the problem name. It compiles with the same in-browser Clang as **Run**, so:
-    - GCC-only warnings (`-Wlogical-op`, `-Wduplicated-cond`) are skipped without complaint, and `-Wshift-overflow=2` becomes `-Wshift-overflow`;
-    - variable-length arrays such as `int a[n]` compile without a warning, as with g++, here and on **Run**. `-pedantic` or `-Wvla` warns about them, as g++ does;
-    - `-D_GLIBCXX_DEBUG` and `-D_GLIBCXX_ASSERTIONS` also turn on libc++'s checks, which stop the program with a message on an out-of-bounds index;
-    - `-fsanitize=undefined` reports undefined behavior the way g++ does, one line per problem with its line and column, such as `main.cpp:13:8: runtime error: index 8 out of bounds for type 'int[n]'` or a signed overflow, and the program goes on. Each place is reported once. `-fno-sanitize-recover` stops at the first one with exit code 1;
-    - `-fsanitize=address` catches out-of-bounds reads and writes on the heap, the stack and globals, use after free or after scope, double free and null pointers. It prints a report like GCC's: the kind of bug, the access, the functions it happened in, and which array or variable it hit, then exits with code 1. It works with `-fsanitize=undefined`. It has no allocation stack traces, line numbers or leak check, and it compiles a few seconds slower because it can't use the precompiled header. `-fsanitize=leak` and `-fsanitize=thread` aren't available and are skipped with a note;
-    - Windows options such as `-Wl,--stack=...` are ignored. The stack is set by the memory limit.
-  - `./main` (or just `main`) runs the program. Type its input; Ctrl+D ends the input and Ctrl+C stops the program. Output appears as the program prints it.
-  - `./main < in1` reads the input from a file, and `> out1` saves the output to one. `time ./main < in1` also prints the run time and memory.
-  - `code in1` opens a file in an editor tab, making it if it doesn't exist. `cat > in1` makes one in the terminal instead: paste or type it, then press Ctrl+D. `echo 5 > in1`, `ls`, `cat FILE` and `rm FILE` work too. Join commands with `&&` or `;`.
-  - `g++ brute.cpp -o brute` compiles another `.cpp` file the problem has. Running a name that isn't a program, such as `sol < in1` when you compiled `main`, tells you the name you did compile.
-  - Ctrl+V pastes and Ctrl+C copies what you've selected, as in VS Code's terminal; with nothing selected, Ctrl+C stops the program. Ctrl+Shift+V and Ctrl+Shift+C work too, and right-click pastes as before.
-  - Like `g++`, a compile that has nothing to report prints nothing: the next `$` means the program is ready.
-  - Input files are saved with the problem and cleared by **New problem**. Compiled programs last until you reload. Up and Down go through earlier commands, which are remembered between visits, and Tab completes names.
+- **Terminal.** The terminal is Debian 12 (bookworm, 32-bit x86) with bash and GCC, run inside the tab by [CheerpX](https://cheerpx.io/), the engine behind [WebVM](https://webvm.io/). What `g++` prints, warnings and sanitizer reports included, is g++'s own.
+  - The first time, the terminal asks you to press Enter to start Linux, since that downloads the Linux engine and the parts of the Linux disk it reads from Leaning Technologies' servers. After that, it starts by itself whenever the terminal is shown in that browser. Starting takes a while; a dim line says what it's doing, and if Linux can't start, the terminal says why.
+  - It starts in `~/skeletal`, where `main.cpp` and the editor's other files appear as read-only links that follow the editor as you type. So `g++ -std=c++20 -O2 -Wall main.cpp -o main && ./main < in1` works as it would on your own machine. Edit those files in the editor; to change one in Linux, copy it first, as in `cp in1 in2`.
+  - Files you make in Linux, such as `main` or `out1`, are kept in this browser when you reload. They don't appear in the editor.
+  - Linux has no network, so programs can't reach the internet.
+  - `g++` runs on an emulated x86 machine, so it compiles much more slowly than **Run**. **Run** and the test cases still use the in-browser Clang.
+  - Ctrl+V pastes and Ctrl+C copies what you've selected, as in VS Code's terminal; with nothing selected, Ctrl+C goes to the program as usual. Ctrl+Shift+V and Ctrl+Shift+C work too.
 
 ## Security
 
-Everything runs in your browser, and nothing is sent anywhere. [SECURITY.md](SECURITY.md) covers how programs are sandboxed, the security headers, the size limits, and the December 2026 audit with what it fixed.
+Everything runs in your browser, and your code is never sent anywhere. Opening the terminal loads the Linux engine from Leaning Technologies' CDN and reads the Linux disk from their disk server. [SECURITY.md](SECURITY.md) covers how programs and Linux are sandboxed, the security headers, the size limits, and the December 2026 audits with what they fixed.
 
 ## Deploying to Cloudflare Pages
 
@@ -116,13 +108,15 @@ curl -sI https://skeletal.pages.dev/clang/22.0.0-git20695-13/llvm.core.wasm.bin
 
 The response should include `cache-control: public, max-age=31536000, immutable`. The folder name is the version of the `@yowasp/clang` package.
 
-Typing input into a running program in the terminal needs the page to be cross-origin isolated. To confirm those headers are served:
+The terminal's Linux needs the page to be cross-origin isolated. To confirm those headers are served:
 
 ```bash
 curl -sI https://skeletal.pages.dev/ | grep -i cross-origin
 ```
 
 The response should include `cross-origin-opener-policy: same-origin` and `cross-origin-embedder-policy: require-corp`.
+
+Then open the terminal and press Enter. Once Linux has started, the prompt should read `user@skeletal:~/skeletal$`, and `ls` should list `main.cpp`.
 
 ### Deploying automatically from GitHub
 
@@ -224,12 +218,6 @@ Every program runs in a background worker that is shut down when its case ends, 
 - **ThinLTO.** Without link-time optimization, large zero-filled global arrays made builds very slow: a 38 MiB array took 37 s. Full LTO fixed that but cut the deepest reachable recursion by about a quarter, so builds use ThinLTO (`-flto=thin`).
 - **Stack overflow.** The linker places the stack at the bottom of memory, growing toward address 0. An overflow wrapped the stack pointer to the top of the 4 GiB address space, which crashed the whole Chrome tab.
   - `src/core/stackcheck.ts` rewrites each compiled program to check the stack pointer after every change. An overflow then stops the program with "stack overflow".
-- **AddressSanitizer.** Clang instruments the program for `-fsanitize=address`, but has no runtime for WebAssembly, so `src/workers/asan.c` is one. The compile worker builds it once per visit and links it in.
-  - Every 8 bytes of memory have one shadow byte that says how many of them the program may touch. The shadow for address `a` is at `a / 8`, so the program's memory starts above the shadow: `--global-base` leaves room for one seventh of the memory limit, and the memory limit stays the program's own. The stack sits after the globals, so the stack check compares against the stack's real bottom, `__stack_low`, instead of 0.
-  - `malloc`, `free` and the other allocation functions are wrapped with `--wrap`. Each block gets redzones on both sides, and freed blocks wait in a 32 MB quarantine before reuse so that use after free is caught. Globals get redzones when they register, and the compiler marks stack redzones itself.
-  - On a bad access, the runtime writes the report and calls the page's `backtrace` import. That reads the function names off a JavaScript stack trace, since the browser names WebAssembly frames, and prints them like GCC's `#0 ... in function`.
-  - The time and memory that `time` prints leave the shadow out.
-  - A program the rewriter can't handle runs unchecked.
 - **Recursion depth.** Where the browser supports JSPI (`WebAssembly.promising`), the program runs on its own stack. In Chromium this raised the limit from about 7,000 to about 13,000 simple calls.
 - **Output.** Standard output is presented to the program as a file, so it is buffered the way it is when a judge redirects output. Output is compared inside the worker that ran the program, so large outputs don't freeze the page.
 - **Unused editor languages.** The `drop-unused-monaco` plugin in `vite.config.ts` replaces Monaco's other languages, its TypeScript, CSS, HTML and JSON services and its language server client with empty modules. Only C++ and plain text are used. The page never loaded them, but the build was 100 files and 14.9 MB; it is now 10 files and 5.2 MB.
@@ -237,10 +225,11 @@ Every program runs in a background worker that is shut down when its case ends, 
   - `overrides` in `package.json` raises Monaco's npm dependency to 3.5.1.
   - The `use-npm-dompurify` plugin in `vite.config.ts` points Monaco's import of its bundled copy at that package, in both the build and the dev server.
   - Remove both once Monaco ships DOMPurify 3.5.0 or later.
-- **Terminal.** `src/services/shell.ts` is a small shell, drawn with xterm.js by `src/ui/widgets/terminal-session.ts`. It understands only the commands above.
-  - `src/core/gpp.ts` turns a `g++` command line into Clang arguments, and the same compile worker as **Run** builds it. `src/services/compiler.ts` queues builds, so Run and the terminal never compile at the same time, and both share its cache of compiled programs.
-  - Programs run in `src/workers/term.worker.ts`. Output is sent back in chunks as it's printed. `time` measures the program alone, as the test cases do.
-  - When a program reads input that hasn't been typed yet, the worker waits on a `SharedArrayBuffer` with `Atomics.wait` until you press Enter or Ctrl+D. `SharedArrayBuffer` needs cross-origin isolation, so `public/_headers` serves every page with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, and `vite.config.ts` does the same for `npm run dev` and `vite preview`. Without those headers, the terminal asks for the whole input first and then runs.
+- **Terminal.** `src/services/shell.ts` starts Linux with CheerpX and runs bash in it, and `src/ui/widgets/terminal-session.ts` draws it with xterm.js. The fixed parts are in `src/core/linux.ts`.
+  - The engine is imported straight from its pinned address, `https://cxrtnc.leaningtech.com/1.5.4/cx.esm.js`. The `@leaningtech/cheerpx` npm package isn't used: its loader calls `new Function`, which the content security policy forbids. To update CheerpX, change the version there and in the tests that pin it, and check that the engine still starts under the policy.
+  - Linux gets the disk (a `CloudDevice` reading `disks.webvm.io`, under an `IDBDevice` named `skeletal-linux` that keeps changes in this browser), a `DataDevice` at `/skeletal` holding the editor's files, and `/dev`, `/dev/pts`, `/proc` and `/sys`. It gets no network interface and no `WebDevice`.
+  - The editor's files are written to the `DataDevice` when they change, and only the ones that changed. `@list` names them, `@size` holds the terminal's size, and `@bashrc` is bash's startup script; editor file names can't contain `@`. Before each prompt, the startup script links new files into `~/skeletal`, removes links to deleted ones, and passes the size on with `stty`. `scripts/bashrc.test.ts` runs it in real bash.
+  - CheerpX needs `SharedArrayBuffer`, which needs cross-origin isolation, so `public/_headers` serves every page with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, and `vite.config.ts` does the same for `npm run dev` and `vite preview`.
 - **Stop.** Stopping a run discards the compile worker. The already-loaded compiler is handed to the next worker, so compiling again doesn't download it again.
 
 ## Architecture
@@ -255,8 +244,8 @@ core ← services ← ui
 | Folder | What goes there | It may use |
 | --- | --- | --- |
 | `src/core/` | Plain logic and data shapes: the problem, its files and limits, the run model, compiler flags, output checks, the saved format, the layout and the editor tabs. It touches no browser API, so the page, the workers and the Node tests all run it. | nothing outside `core/` |
-| `src/workers/` | Code that runs in Web Workers: Clang, and running a program for a test case or for the terminal. | `core/` and `@bjorn3/browser_wasi_shim` |
-| `src/services/` | Page code outside React: the stores, the workspace and every action the page takes, saving, the compile queue, the judge and the terminal's shell. Only this layer starts workers. | `core/` |
+| `src/workers/` | Code that runs in Web Workers: Clang, and running a program for a test case. | `core/` and `@bjorn3/browser_wasi_shim` |
+| `src/services/` | Page code outside React: the stores, the workspace and every action the page takes, saving, the compile queue, the judge and the terminal's Linux. Only this layer starts workers. | `core/` |
 | `src/ui/` | React components. Effects live only in `ui/hooks/`, and Monaco and xterm only in `ui/widgets/`. | `core/`, `services/`, React, and in `ui/widgets/` Monaco and xterm |
 
 `src/main.tsx` loads the saved work, creates the workspace and renders the page.
@@ -285,17 +274,16 @@ Each failure says what to do instead. To add a rule, add a test there.
 | `src/core/saved-problem.ts` | Writes the saved format and checks everything it reads back |
 | `src/core/run.ts`, `verdicts.ts`, `diagnostics.ts`, `format.ts` | Run events and the state they build, verdict names and their order, compiler messages, and how times and sizes are shown |
 | `src/core/checkers.ts`, `diff.ts`, `classify.ts` | Compare modes, the mismatch diff, and turning what a run observed into a verdict and a reason |
-| `src/core/toolchain.ts`, `pch.ts`, `stackcheck.ts`, `backtrace.ts` | Compiler flags, when a compile can use the precompiled header, the stack-overflow check added to compiled programs, and the function names in an AddressSanitizer report |
-| `src/core/gpp.ts`, `command.ts` | Turning a `g++` command line into Clang arguments, and parsing terminal commands |
-| `src/core/protocol.ts`, `tty.ts` | The messages to and from each worker, and the shared memory that carries typed input |
+| `src/core/toolchain.ts`, `pch.ts`, `stackcheck.ts` | Compiler flags, when a compile can use the precompiled header, and the stack-overflow check added to compiled programs |
+| `src/core/linux.ts` | The terminal's pinned engine and disk, bash's user and environment, the editor files Linux gets, and bash's startup script |
+| `src/core/protocol.ts` | The messages to and from each worker |
 | `src/core/layout.ts`, `tabs.ts`, `prefs.ts`, `symbols.ts` | Which views are turned on and in which area, the open editor tabs, editor settings and the starting template, and the function or type around the cursor |
 | `src/workers/compile.worker.ts` | Runs Clang and loads the toolchain |
-| `src/workers/run.worker.ts`, `term.worker.ts`, `wasi.ts` | Run one test case and check its output; run a program in the terminal; what both share |
+| `src/workers/run.worker.ts`, `wasi.ts` | Run one test case and check its output; run a WebAssembly program with WASI |
 | `src/workers/stdc++.h` | The stand-in `<bits/stdc++.h>` |
-| `src/workers/asan.c` | The AddressSanitizer runtime that `-fsanitize=address` programs link with |
 | `src/services/store.ts`, `workspace.ts` | Stores, and the workspace: the page's state and every action on it |
 | `src/services/judge.ts`, `compiler.ts` | Runs each case in its own worker and enforces the limits; queues and caches compiles |
-| `src/services/shell.ts`, `process.ts` | The contest terminal's commands and line editing, and a running program's input and output |
+| `src/services/shell.ts` | Starts Linux with CheerpX, keeps the editor's files in step with it, and runs bash |
 | `src/services/storage.ts`, `platform.ts`, `download.ts` | Saving in this browser, the system's editor font and modifier key, and downloading the code |
 | `src/ui/App.tsx` and the other components | The title bar, the draggable areas (`Workbench`, `Area`), editor tabs and breadcrumbs, the Test cases, Output and Explorer views, the status bar, and the settings and template windows |
 | `src/ui/hooks/` | `useStore`, `useEventListener`, `useModal`, `useDismiss`, `useLatest`, `useWindowSize` and `useAddCase` |
@@ -303,8 +291,9 @@ Each failure says what to do instead. To add a rule, add a test there.
 | `src/ui/styles.css` | VS Code's Dark 2026 colours, the editor's Dark+ background and text colours, and every size; the editor and terminal themes read their shared colours from it |
 | `scripts/prepare-clang.mjs` | Copies the compiler into `public/clang/` as gzip files and precompiles `<bits/stdc++.h>`; runs before `dev` and `build` |
 | `scripts/architecture.test.ts` | Checks the architecture rules above |
-| `src/**/*.test.ts` | Tests, each next to the code it tests. `fuzz.test.ts` throws random input at every parser and loader, `stackcheck.test.ts` and `sanitizer.test.ts` compile real programs, and the tests in `src/services/` stand in small fakes for the compiler, the workers and the browser's storage. The React components and the workers are checked only by hand in a browser |
-| `public/_headers` | Cloudflare rules: cross-origin isolation for every page, and a year-long cache for the compiler |
+| `scripts/headers.test.ts`, `bashrc.test.ts` | Pins what the security headers allow, and runs bash's startup script in real bash |
+| `src/**/*.test.ts` | Tests, each next to the code it tests. `fuzz.test.ts` throws random input at every parser and loader, `stackcheck.test.ts` and `toolchain.test.ts` compile real programs, and the tests in `src/services/` stand in small fakes for the compiler, the workers, the browser's storage and CheerpX. The React components, the workers and the real CheerpX are checked only by hand in a browser |
+| `public/_headers` | Cloudflare rules: the security headers and cross-origin isolation for every page, and a year-long cache for the compiler |
 | `wrangler.toml` | Cloudflare Pages project name and output folder |
 | `.github/workflows/deploy.yml` | Tests and deploys every push to `main` |
 

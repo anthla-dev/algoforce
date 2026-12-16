@@ -106,15 +106,10 @@ export function start(workspace: Workspace): Promise<void> {
     fit();
     const s = new Shell({
       ...workspace.terminal,
-      write: (text) => t.write(text),
-      cols: () => t.cols,
-      clearScreen: () => t.write('\x1b[2J\x1b[3J\x1b[H'),
+      write: (data) => t.write(data),
+      size: () => ({ cols: t.cols, rows: t.rows }),
     });
     shell = s;
-    workspace.generation.subscribe(() => s.newProblem());
-    workspace.views.subscribe(() => {
-      if (!workspace.views.get().terminal) s.stop();
-    });
     t.onData((data) => s.receive(data));
     s.start();
   })();
@@ -122,10 +117,11 @@ export function start(workspace: Workspace): Promise<void> {
 }
 
 export function fit() {
-  if (!term || !fitAddon || !host?.isConnected) return;
+  if (!term || !fitAddon || !host?.isConnected || host.clientWidth === 0 || host.clientHeight === 0) return;
   const dims = fitAddon.proposeDimensions();
   if (!dims || !Number.isFinite(dims.cols) || !Number.isFinite(dims.rows) || dims.cols < 2 || dims.rows < 2) return;
   if (dims.cols !== term.cols || dims.rows !== term.rows) term.resize(dims.cols, dims.rows);
+  shell?.resize();
 }
 
 export function setFontSize(size: number) {
@@ -137,7 +133,7 @@ export function setFontSize(size: number) {
 export const focus = () => term?.focus();
 
 export const clear = () => {
-  shell?.clear();
+  term?.clear();
   term?.focus();
 };
 

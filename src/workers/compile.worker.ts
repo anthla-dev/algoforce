@@ -1,7 +1,5 @@
 import STDCXX_H from './stdc++.h?raw';
-import ASAN_C from './asan.c?raw';
-import UBSAN_C from './ubsan.c?raw';
-import { ASAN_RUNTIME, ASAN_RUNTIME_ARGS, PROGRAM, UBSAN_RUNTIME, UBSAN_RUNTIME_ARGS } from '../core/toolchain';
+import { PROGRAM } from '../core/toolchain';
 import { isPchError, pchStandard, withPch } from '../core/pch';
 import type { CompilerMessage, CompilerRequest } from '../core/protocol';
 import { addStackCheck } from '../core/stackcheck';
@@ -87,30 +85,6 @@ function fetchPch(std: string): Precompiled {
 }
 
 let toolchainLoaded: Promise<unknown> | null = null;
-const RUNTIMES = [
-  { object: ASAN_RUNTIME, args: ASAN_RUNTIME_ARGS, files: { 'asan.c': ASAN_C } },
-  { object: UBSAN_RUNTIME, args: UBSAN_RUNTIME_ARGS, files: { 'ubsan.c': UBSAN_C } },
-];
-const runtimes = new Map<string, Promise<Uint8Array>>();
-
-function runtimeObject(runClang: RunClang, { object, args, files }: (typeof RUNTIMES)[number]): Promise<Uint8Array> {
-  const cached = runtimes.get(object);
-  if (cached) return cached;
-  const built = runClang(args, files, { stdout: null, stderr: null })
-    .then((out) => out[object])
-    .catch((err: unknown) => {
-      runtimes.delete(object);
-      throw err;
-    });
-  runtimes.set(object, built);
-  return built;
-}
-
-async function runtimesFor(args: string[], runClang: RunClang): Promise<Record<string, Uint8Array>> {
-  const needed = RUNTIMES.filter((r) => args.includes(r.object));
-  return Object.fromEntries(await Promise.all(needed.map(async (r) => [r.object, await runtimeObject(runClang, r)])));
-}
-
 async function pchFor(std: string | null, runClang: RunClang): Promise<Uint8Array | null> {
   if (!std) return null;
   const entry = fetchPch(std);
@@ -135,16 +109,15 @@ self.onmessage = async (e: MessageEvent<CompilerRequest>) => {
     const { runClang } = await load();
     send({ type: 'compiling', id });
     const headers = { 'stdc++.h': STDCXX_H };
-    const runtime = await runtimesFor(args, runClang);
     const pch = await pchFor(pchStandard(source, args, pchStandards, headerNames), runClang);
-    const viaPch = pch && await runClang(withPch(args), { [name]: source, ...runtime, bits: { ...headers, 'stdc++.h.pch': pch } }, { stdout: sink, stderr: sink })
+    const viaPch = pch && await runClang(withPch(args), { [name]: source, bits: { ...headers, 'stdc++.h.pch': pch } }, { stdout: sink, stderr: sink })
       .catch((err: unknown) => {
         if (!isPchError(log)) throw err;
         log = '';
         dec = new TextDecoder();
         return null;
       });
-    const out = viaPch || await runClang(args, { [name]: source, ...runtime, bits: headers }, { stdout: sink, stderr: sink });
+    const out = viaPch || await runClang(args, { [name]: source, bits: headers }, { stdout: sink, stderr: sink });
     const wasm = addStackCheck(out[PROGRAM]) ?? out[PROGRAM];
     send({ type: 'compiled', id, ok: true, wasm, log, ms: Math.round(performance.now() - t0), reason: null }, [wasm.buffer]);
   } catch (err) {
