@@ -275,15 +275,12 @@ describe('workspace', () => {
     expect(fake.downloads[0].name).toMatch(/\.cpp$/);
   });
 
-  it('lets the terminal read the editor files and hear about changes, but not change them', () => {
+  it('lets the terminal read and write the problem', () => {
     const w = createWorkspace(NOTHING_SAVED);
-    let changes = 0;
-    const stop = w.terminal.onChange(() => changes++);
-    w.setFile('in1', '5\n');
-    expect([w.terminal.source(), w.terminal.files(), changes]).toEqual([defaultTemplate(4), { in1: '5\n' }, 1]);
-    stop();
-    w.edit({ source: 'x' });
-    expect(changes).toBe(1);
-    expect(Object.keys(w.terminal).sort()).toEqual(['files', 'onChange', 'source']);
+    w.terminal.setFile('out1', '5\n');
+    w.terminal.openFile('out1');
+    expect([w.terminal.source(), w.terminal.files()]).toEqual([defaultTemplate(4), { out1: '5\n' }]);
+    expect(w.tabs.get().active).toBe('out1');
+    expect(Object.keys(w.terminal).sort()).toEqual(['files', 'openFile', 'setFile', 'source']);
   });
 });

@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CHEERPX_URL, LINUX_HOSTS } from '../src/core/linux';
+import { COMPILE_URL } from '../src/core/explorer';
+
+const EXPLORER = new URL(COMPILE_URL).origin;
 
 const headers = Object.fromEntries(
   readFileSync('public/_headers', 'utf8')
@@ -16,22 +18,23 @@ const policy = new Map(
 );
 
 describe('the security headers', () => {
-  it('keep the page cross-origin isolated, which Linux and typed program input need', () => {
+  it('keep the page cross-origin isolated, so no other site’s window or resource shares its process', () => {
     expect(headers['Cross-Origin-Opener-Policy']).toBe('same-origin');
     expect(headers['Cross-Origin-Embedder-Policy']).toBe('require-corp');
     expect(headers['Cross-Origin-Resource-Policy']).toBe('same-origin');
   });
 
-  it('let in scripts only from the site and the pinned Linux engine’s host, with no eval and no inline scripts', () => {
-    expect(policy.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'", new URL(CHEERPX_URL).origin]);
+  it('let in scripts only from the site, with no eval and no inline scripts', () => {
+    expect(policy.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'"]);
     expect(policy.get('default-src')).toEqual(["'self'"]);
     expect(policy.get('worker-src')).toEqual(["'self'", 'blob:']);
   });
 
-  it('let the page talk only to the site and the Linux engine’s and disk’s hosts', () => {
-    expect(policy.get('connect-src')).toEqual(["'self'", 'data:', 'blob:', ...LINUX_HOSTS]);
+  it('let the page talk only to the site and Compiler Explorer, which the terminal compiles and runs on', () => {
+    expect(policy.get('connect-src')).toEqual(["'self'", 'data:', 'blob:', EXPLORER]);
+    expect(EXPLORER).toBe('https://godbolt.org');
     const outside = [...policy.values()].flat().filter((v) => /^(https?|wss?):/.test(v));
-    expect(new Set(outside)).toEqual(new Set(LINUX_HOSTS));
+    expect(outside).toEqual([EXPLORER]);
   });
 
   it('still refuse framing, plugins, base tags and form posts', () => {

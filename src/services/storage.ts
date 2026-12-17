@@ -6,8 +6,8 @@ export const LOCAL_KEYS = {
   tabs: 'skeletal.tabs',
   layout: 'skeletal.layout',
   views: 'skeletal.views',
+  history: 'skeletal.history',
   unsaved: 'skeletal.unsaved',
-  linux: 'skeletal.linux',
 };
 
 export type SaveStatus = 'saved' | 'unavailable' | 'full' | 'failed';
